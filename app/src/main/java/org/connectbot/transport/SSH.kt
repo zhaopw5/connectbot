@@ -224,9 +224,11 @@ open class SSH : AbsTransport {
 
     private val savedPasswordsTried = mutableSetOf<UUID>()
 
-    /** Cached per-connection TOTP secret so the Keystore is only unlocked once per session. */
-    private var totpSecretCached = false
-    private var totpSecret: String? = null
+    /**
+     * Cached TOTP secrets keyed by host ID so the Keystore is only unlocked once per host.
+     * A jump host and the destination can both have their own 2FA key.
+     */
+    private val totpSecrets = ConcurrentHashMap<UUID, String>()
 
     /** Counts authentication rounds so a rejected one-time password waits for a new window. */
     private var authenticationAttempt = 0
@@ -239,12 +241,12 @@ open class SSH : AbsTransport {
     }
 
     private fun totpSecretFor(currentHost: Host): String? {
-        if (!totpSecretCached) {
-            totpSecret = manager?.securePasswordStorage?.getTotpSecret(currentHost.id)
-                ?.takeIf { TotpGenerator.isValidSecret(it) }
-            totpSecretCached = true
-        }
-        return totpSecret
+        // A missing secret is recomputed on the next call; only positive lookups are cached.
+        totpSecrets[currentHost.id]?.let { return it }
+        val secret = manager?.securePasswordStorage?.getTotpSecret(currentHost.id)
+            ?.takeIf { TotpGenerator.isValidSecret(it) }
+        if (secret != null) totpSecrets[currentHost.id] = secret
+        return secret
     }
 
     // Advertised methods alone do not mean the server will accept credentials for them.
@@ -1139,7 +1141,12 @@ open class SSH : AbsTransport {
             val username = jumpHost.username.ifEmpty {
                 requestLoginPrompt(null, manager?.res?.getString(R.string.prompt_username), false)
             }
+            var lastRoundUsedKeyboardInteractive = false
             repeat(AUTH_TRIES) { attempt ->
+                if (attempt > 0 && lastRoundUsedKeyboardInteractive && totpSecretFor(jumpHost) != null) {
+                    TotpGenerator.waitForFreshWindow()
+                }
+                lastRoundUsedKeyboardInteractive = false
                 val credentialMethods = mutableSetOf<String>()
                 val result = jumpClient.authenticate(
                     username,
@@ -1209,23 +1216,42 @@ open class SSH : AbsTransport {
                             name: String,
                             instruction: String,
                             prompts: List<KeyboardInteractiveCallback.Prompt>,
-                        ): List<String>? = prompts.map { prompt ->
-                            credentialMethods.add("keyboard-interactive")
-                            val isPassword = !prompt.echo
-                            if (isPassword && jumpHost.id !in savedPasswordsTried) {
-                                val savedPassword = manager?.securePasswordStorage?.getPassword(jumpHost.id)
-                                if (savedPassword != null) {
-                                    savedPasswordsTried.add(jumpHost.id)
-                                    bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_saved_password))
-                                    return@map savedPassword
+                        ): List<String>? {
+                            lastRoundUsedKeyboardInteractive = true
+                            // The jump host can require its own password + 2FA (e.g. lxplus).
+                            val isOneTimePrompt = { prompt: KeyboardInteractiveCallback.Prompt ->
+                                TotpGenerator.isTotpPrompt(prompt.text.ifBlank { instruction }, prompt.echo)
+                            }
+                            var totpCode: String? = null
+                            val secret = totpSecretFor(jumpHost)
+                            if (secret != null && prompts.any(isOneTimePrompt)) {
+                                TotpGenerator.waitForFreshWindow()
+                                totpCode = TotpGenerator.currentCode(secret)
+                                if (totpCode != null) {
+                                    bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_totp))
                                 }
                             }
-                            val promptPrefix = manager?.res?.getString(R.string.terminal_jump_prompt, jumpHost.nickname) ?: ""
-                            requestLoginPrompt(
-                                instruction,
-                                "$promptPrefix ${prompt.text}",
-                                isPassword,
-                            )
+                            return prompts.map { prompt ->
+                                credentialMethods.add("keyboard-interactive")
+                                val isPassword = !prompt.echo
+                                if (totpCode != null && isOneTimePrompt(prompt)) {
+                                    return@map totpCode
+                                }
+                                if (isPassword && jumpHost.id !in savedPasswordsTried) {
+                                    val savedPassword = manager?.securePasswordStorage?.getPassword(jumpHost.id)
+                                    if (savedPassword != null) {
+                                        savedPasswordsTried.add(jumpHost.id)
+                                        bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_saved_password))
+                                        return@map savedPassword
+                                    }
+                                }
+                                val promptPrefix = manager?.res?.getString(R.string.terminal_jump_prompt, jumpHost.nickname) ?: ""
+                                requestLoginPrompt(
+                                    instruction,
+                                    "$promptPrefix ${prompt.text}",
+                                    isPassword,
+                                )
+                            }
                         }
 
                         override suspend fun onPasswordNeeded(): String? {
@@ -1282,8 +1308,7 @@ open class SSH : AbsTransport {
         savedPasswordsTried.clear()
         keyUseDecisions.clear()
         loginCancelled = false
-        totpSecretCached = false
-        totpSecret = null
+        totpSecrets.clear()
         authenticationAttempt = 0
         lastAuthUsedKeyboardInteractive = false
         jumpFailureReason = DisconnectReason.IO_ERROR
