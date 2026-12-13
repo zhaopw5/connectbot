@@ -1,29 +1,19 @@
-> ## 个人定制分支 / Personal fork
+> ## Personal fork: TOTP auto-fill only
 >
-> 基于上游 **v1.12.0**（`ea4ca76`），**只加了一个功能**：SSH 双因子（TOTP）验证码自动填写。
+> Based on upstream **v1.12.0** (`ea4ca76`). This fork adds exactly one feature: automatic
+> SSH two-factor (TOTP) code entry, including jump host (ProxyJump) authentication.
 >
-> - 在主机设置里粘贴一次 Base32 密钥（或 `otpauth://` 链接），用 Android Keystore 加密、
->   按主机隔离保存，不进入导出；
-> - 登录时遇到 `Verification code:` / `OTP` / `passcode` / `your 2nd factor(...)` 等
->   keyboard-interactive 提示，自动填写 6 位验证码；被服务器拒绝时等下一个 30 秒窗口再试；
-> - 用 lxplus 这类跳板机（ProxyJump）时，跳板机自己的密码和 2FA 也会自动填写。
+> - Paste the Base32 secret (or an `otpauth://` URI) once in the host editor. It is encrypted
+>   with the Android Keystore, stored per host, and excluded from host exports.
+> - Answer keyboard-interactive prompts such as `Verification code:`, `OTP`, `passcode`, or
+>   custom wordings like `your 2nd factor(...)` with a freshly generated 6-digit code.
+>   If a code is rejected, the retry waits for the next 30-second window.
+> - The same applies to the jump host (ProxyJump), e.g.
+>   `phone → lxplus (password + 2FA) → target`.
 >
-> 其余功能与上游完全一致（没有加入保活、自动重连、唤醒锁等改动）。
-> 中文说明、构建步骤、安装和已知限制见 **[README_CUSTOM.md](README_CUSTOM.md)**。
-> 改动明细看 `git log ea4ca76..main`。
->
-> ### Personal fork: TOTP auto-fill only
->
-> Based on upstream **v1.12.0** (`ea4ca76`). The only added feature is automatic
-> one-time-password entry:
->
-> - store the Base32 TOTP secret (or an `otpauth://` URI) once per host, encrypted with the
->   Android Keystore and excluded from exports;
-> - answer keyboard-interactive prompts such as `Verification code:`, `OTP`, `passcode`, or
->   custom wordings like `your 2nd factor(...)` with a freshly generated 6-digit code;
-> - the same applies to the jump host (ProxyJump), e.g. `phone → lxplus (password + 2FA) → target`.
->
-> Everything else is unchanged from upstream. See **[README_CUSTOM.md](README_CUSTOM.md)**.
+> Everything else is unchanged from upstream (no keepalive, auto-reconnect, or wake-lock
+> modifications). See **[README_CUSTOM.md](README_CUSTOM.md)** for build, install, and usage
+> notes; see `git log ea4ca76..main` for the exact changes.
 
 [![Build Status](https://github.com/connectbot/connectbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/connectbot/connectbot/actions/workflows/ci.yml)
 
