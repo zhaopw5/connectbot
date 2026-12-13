@@ -1,3 +1,38 @@
+> ## 个人定制分支 / Personal fork
+>
+> 这个 fork 基于上游 **v1.12.0**（`ea4ca76`），在官方代码之上只加了移动端日常使用需要的改动：
+>
+> | 改动 | 作用 |
+> | --- | --- |
+> | 双因子验证码自动填写（TOTP） | 在主机设置里粘贴一次 Base32 密钥（或 `otpauth://` 链接），登录时遇到 `Verification code:` / `OTP` / `your 2nd factor(...)` 等提示自动填 6 位码；密钥用 Android Keystore 加密、按主机保存，不进导出 |
+> | SSH 保活心跳 | 空闲时每 15 秒发送 `SSH_MSG_IGNORE`，避免会话被 NAT / 移动网络 / 防火墙判为空闲断开 |
+> | 断线自动重连 | IO 错误、网络丢失后静默重连，间隔按 2s→4s→8s… 退避（上限 30s）；认证失败和正常退出不重连 |
+> | 锁屏保持连接 | 会话期间持有 `PARTIAL_WAKE_LOCK`，锁屏后 CPU 不休眠、心跳照发；设置页提供「允许后台运行」直达电池优化白名单 |
+> | 跳板机 2FA | 用 lxplus 做 ProxyJump 跳板时，跳板机自己的密码和 2FA 也会自动填写 |
+> | 定制版本号 | 显示为 `1.12.0-custom.<提交数>`，便于区分官方版 |
+> | 构建脚本 | `build.ps1` / `install.ps1`，以及 `gradle/mosh-cache` 离线 mosh 二进制，避免构建依赖 GitHub 直连 |
+>
+> 中文说明、构建步骤、安装和已知限制见 **[README_CUSTOM.md](README_CUSTOM.md)**。
+> 除上述改动外，其余文件与上游保持一致；改动明细看 `git log ea4ca76..main`。
+>
+> ### Personal fork changes (English)
+>
+> - **TOTP 2FA auto-fill**: store the Base32 secret (or an `otpauth://` URI) once per host,
+>   encrypted with the Android Keystore; codes are answered automatically for
+>   keyboard-interactive prompts such as `Verification code:`, `OTP`, `passcode`, or custom
+>   wordings like `your 2nd factor(...)`.
+> - **SSH keepalive**: `SSH_MSG_IGNORE` heartbeat every 15 s so idle sessions are not dropped
+>   by NAT, mobile carriers, or firewalls.
+> - **Automatic reconnect** with exponential backoff (2 s → 30 s) for IO/network drops;
+>   never retries authentication failures or clean logouts.
+> - **Screen-off survival**: a partial wake lock during active sessions plus a settings
+>   shortcut to the battery-optimization allowlist.
+> - **ProxyJump with 2FA**: the jump host's own password and one-time code are filled
+>   automatically as well.
+> - Custom version name `1.12.0-custom.<commit count>` and local build/install scripts.
+>
+> See **[README_CUSTOM.md](README_CUSTOM.md)** for details (Chinese).
+
 [![Build Status](https://github.com/connectbot/connectbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/connectbot/connectbot/actions/workflows/ci.yml)
 
 # ConnectBot

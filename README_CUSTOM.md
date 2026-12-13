@@ -11,9 +11,11 @@
    另外会话期间持有 `PARTIAL_WAKE_LOCK`，锁屏后 CPU 不会休眠、心跳照常发送；设置页提供
    「允许后台运行」入口，可把 ConnectBot 加入 Android 电池优化白名单。
 2. **双因子（TOTP）密钥只输一次**：在主机设置里粘贴一次 Base32 密钥（或 `otpauth://` 链接），
-   之后登录遇到 `Verification code:` / `OTP` / `Passcode` 等提示时自动填写 6 位验证码，
-   不需要每次手输。密钥用 Android Keystore 加密保存，与保存的密码同一套机制，不会进入
-   JSON 导出/数据库备份。
+   之后登录遇到 `Verification code:` / `OTP` / `Passcode` / `your 2nd factor(...)` 等提示时
+   自动填写 6 位验证码，不需要每次手输。密钥用 Android Keystore 加密保存，与保存的密码同一套
+   机制，不会进入 JSON 导出/数据库备份。
+   用跳板机（ProxyJump）时，跳板机自己的密码和验证码也会自动填写，例如
+   `手机 → lxplus（密码+2FA 自动填）→ sysu01`。
 
 ## 目录
 
@@ -35,7 +37,7 @@ connectbot-custom/                         # 本项目（ConnectBot 源码 + 本
 | --- | --- |
 | `app/.../util/TotpGenerator.kt`（新增） | RFC 6238 TOTP 生成、Base32 解析、`otpauth://` 解析、验证码提示识别 |
 | `app/.../util/SecurePasswordStorage.kt` | 增加按主机 ID 加密保存/读取/删除 TOTP 密钥 |
-| `app/.../transport/SSH.kt` | 连接配置加入 `keepAliveIntervalMs = 15s`；keyboard-interactive 自动回答验证码；认证重试时等下一个 30 秒窗口，避免复用被拒的验证码 |
+| `app/.../transport/SSH.kt` | 连接配置加入 `keepAliveIntervalMs = 15s`；keyboard-interactive 自动回答验证码（跳板机认证同样生效，按主机分别缓存密钥）；认证重试时等下一个 30 秒窗口，避免复用被拒的验证码 |
 | `app/.../service/DisconnectPolicy.kt` | IO 错误/网络丢失时按设置自动重连（不再只依赖主机级「保持连接」） |
 | `app/.../service/TerminalManager.kt` | 重连指数退避、连接成功后重置计数 |
 | `app/.../service/TerminalBridge.kt` | 接入自动重连设置、连接成功回调重置退避 |
