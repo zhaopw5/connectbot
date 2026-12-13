@@ -23,7 +23,6 @@ object DisconnectPolicy {
         quickDisconnect: Boolean,
         stayConnected: Boolean,
         hasUnreadOutput: Boolean = false,
-        autoReconnect: Boolean = false,
     ): DisconnectAction {
         if (reason == DisconnectReason.USER_REQUESTED) return DisconnectAction.CloseImmediately
         if (reason == DisconnectReason.SESSION_EXIT) {
@@ -36,13 +35,6 @@ object DisconnectPolicy {
         if (quickDisconnect) return DisconnectAction.CloseImmediately
         // Never auto-reconnect on auth failures — looping would lock accounts
         if (reason == DisconnectReason.AUTH_FAIL) return DisconnectAction.ShowReconnectOverlay
-        // Network and IO drops are transient: retry silently when the user asked for it.
-        // A remote EOF or explicit logout must not be retried.
-        if ((reason == DisconnectReason.IO_ERROR || reason == DisconnectReason.NETWORK_LOST) &&
-            (stayConnected || autoReconnect)
-        ) {
-            return DisconnectAction.AutoReconnect
-        }
         if (stayConnected) return DisconnectAction.AutoReconnect
         return DisconnectAction.ShowReconnectOverlay
     }

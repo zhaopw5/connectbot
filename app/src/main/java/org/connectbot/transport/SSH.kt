@@ -92,7 +92,6 @@ import org.connectbot.sshlib.transport.Transport
 import org.connectbot.sshlib.transport.TransportFactory
 import org.connectbot.util.CryptoProviderState
 import org.connectbot.util.HostConstants
-import org.connectbot.util.PreferenceConstants
 import org.connectbot.util.PubkeyConstants
 import org.connectbot.util.PubkeyUtils
 import org.connectbot.util.SshKeyType
@@ -115,13 +114,6 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
-
-/**
- * Interval for SSH_MSG_IGNORE heartbeats. NAT routers, mobile carriers and firewalls commonly
- * drop an idle TCP flow after 60-300 seconds; 15 seconds matches the proven keepalive used by
- * the user's SSH-D Proxy app and keeps every intermediary's idle timer refreshed.
- */
-private const val SSH_KEEP_ALIVE_INTERVAL_MS = 15_000L
 
 /**
  * @author Kenny Root
@@ -233,12 +225,6 @@ open class SSH : AbsTransport {
     /** Counts authentication rounds so a rejected one-time password waits for a new window. */
     private var authenticationAttempt = 0
     private var lastAuthUsedKeyboardInteractive = false
-
-    private fun sshKeepAliveIntervalMs(): Long = if (manager?.prefs?.getBoolean(PreferenceConstants.SSH_KEEP_ALIVE, true) == true) {
-        SSH_KEEP_ALIVE_INTERVAL_MS
-    } else {
-        0L
-    }
 
     private fun totpSecretFor(currentHost: Host): String? {
         // A missing secret is recomputed on the next call; only positive lookups are cached.
@@ -1095,7 +1081,6 @@ open class SSH : AbsTransport {
             this.hostKeyAlgorithms = policyHostKeyOrder(jumpHost, policy, crypto)
             this.hostKeyVerifier = ConnectBotHostKeyVerifier(jumpHost)
             this.enableCompression = jumpHost.compression
-            keepAliveIntervalMs = sshKeepAliveIntervalMs()
         }
 
         jumpFailureReason = DisconnectReason.IO_ERROR
@@ -1349,8 +1334,6 @@ open class SSH : AbsTransport {
             this.hostKeyAlgorithms = policyHostKeyOrder(currentHost, policy, crypto)
             this.hostKeyVerifier = verifier
             this.enableCompression = compressionEnabled
-            // Keep NAT/firewall state alive so idle sessions are not silently dropped.
-            keepAliveIntervalMs = sshKeepAliveIntervalMs()
             // The bridge owns teardown after the session's output has been read.
             // Mosh also needs its launcher channel to close without ending the handoff.
             this.autoDisconnectOnLastChannelClose = false

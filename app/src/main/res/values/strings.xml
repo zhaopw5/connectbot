@@ -424,26 +424,6 @@
 	<!-- Summary for the camera shortcut usage preference -->
 	<string name="pref_keepalive_summary">"Prevent the screen from turning off when working in a console"</string>
 
-	<!-- Name for the SSH keepalive preference -->
-	<string name="pref_ssh_keepalive_title">"SSH keepalive heartbeats"</string>
-	<!-- Summary for the SSH keepalive preference -->
-	<string name="pref_ssh_keepalive_summary">"Send a tiny SSH heartbeat every 15 seconds so NAT routers, mobile carriers and firewalls do not drop idle sessions"</string>
-
-	<!-- Name for the automatic reconnect preference -->
-	<string name="pref_auto_reconnect_title">"Reconnect automatically"</string>
-	<!-- Summary for the automatic reconnect preference -->
-	<string name="pref_auto_reconnect_summary">"Reconnect silently after a network or connection drop, waiting longer between each retry"</string>
-
-	<!-- Name for the wake-lock-while-connected preference -->
-	<string name="pref_background_keepalive_title">"Keep connection while screen is off"</string>
-	<!-- Summary for the wake-lock preference -->
-	<string name="pref_background_keepalive_summary">"Hold the CPU awake for active sessions so keepalive heartbeats still reach the server while the phone is locked (uses more battery)"</string>
-
-	<!-- Name for the battery optimization exemption row -->
-	<string name="pref_battery_optimization_title">"Allow background activity"</string>
-	<!-- Summary for the battery optimization exemption row -->
-	<string name="pref_battery_optimization_summary">"Ask Android to exempt ConnectBot from battery optimization so sessions are not suspended in the background"</string>
-
 	<!-- Name for the Wi-Fi lock preference -->
 	<string name="pref_wifilock_title">"Keep Wi-Fi active"</string>
 	<!-- Summary for the Wi-Fi lock preference -->

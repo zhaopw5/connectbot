@@ -133,14 +133,6 @@
   <string name="pref_camera_title">相机快捷键</string>
   <string name="pref_keepalive_title">保持屏幕唤醒</string>
   <string name="pref_keepalive_summary">终端运行时禁止屏幕休眠</string>
-  <string name="pref_ssh_keepalive_title">SSH 保活心跳</string>
-  <string name="pref_ssh_keepalive_summary">每 15 秒发送一次极小的 SSH 心跳，避免空闲会话被 NAT、移动网络或防火墙断开</string>
-  <string name="pref_auto_reconnect_title">断线自动重连</string>
-  <string name="pref_auto_reconnect_summary">网络或连接中断后自动重连，每次失败后等待时间逐渐加长</string>
-  <string name="pref_background_keepalive_title">锁屏时保持连接</string>
-  <string name="pref_background_keepalive_summary">会话进行中保持 CPU 唤醒，锁屏后仍能定时发送保活心跳（会更耗电）</string>
-  <string name="pref_battery_optimization_title">允许后台运行</string>
-  <string name="pref_battery_optimization_summary">请求 Android 不限制 ConnectBot 的后台活动，避免会话期间被系统冻结</string>
   <string name="pref_wifilock_title">保持Wi-Fi活动</string>
   <string name="pref_wifilock_summary">会话运行时禁止Wi-Fi关闭</string>
   <string name="pref_bumpyarrows_title">触摸反馈</string>

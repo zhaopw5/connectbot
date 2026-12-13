@@ -227,10 +227,6 @@ fun SettingsScreen(
         onSwipeSessionsChange = viewModel::updateSwipeSessions,
         onVolumeKeyActionChange = viewModel::updateVolumeKeyAction,
         onKeepAliveChange = viewModel::updateKeepAlive,
-        onSshKeepAliveChange = viewModel::updateSshKeepAlive,
-        onAutoReconnectChange = viewModel::updateAutoReconnect,
-        onBackgroundKeepaliveChange = viewModel::updateBackgroundKeepalive,
-        onRequestIgnoreBatteryOptimizations = viewModel::requestIgnoreBatteryOptimizations,
         onZmodemChange = viewModel::updateZmodem,
         onAlwaysVisibleChange = viewModel::updateAlwaysVisible,
         onImeToggleKeyChange = viewModel::updateImeToggleKey,
@@ -282,10 +278,6 @@ fun SettingsScreenContent(
     onSwipeSessionsChange: (Boolean) -> Unit,
     onVolumeKeyActionChange: (VolumeButton, VolumeKeyAction) -> Unit,
     onKeepAliveChange: (Boolean) -> Unit,
-    onSshKeepAliveChange: (Boolean) -> Unit = {},
-    onAutoReconnectChange: (Boolean) -> Unit = {},
-    onBackgroundKeepaliveChange: (Boolean) -> Unit = {},
-    onRequestIgnoreBatteryOptimizations: () -> Unit = {},
     onAlwaysVisibleChange: (Boolean) -> Unit,
     onImeToggleKeyChange: (Boolean) -> Unit,
     onImeShortcutInputModeChange: (ImeShortcutInputMode) -> Unit,
@@ -614,42 +606,6 @@ fun SettingsScreenContent(
                 checked = uiState.keepalive,
                 onCheckedChange = onKeepAliveChange,
             )
-        }
-
-        row(R.string.pref_ssh_keepalive_title, R.string.pref_ssh_keepalive_summary) { label, description ->
-            SwitchPreference(
-                title = label,
-                summary = description,
-                checked = uiState.sshKeepAlive,
-                onCheckedChange = onSshKeepAliveChange,
-            )
-        }
-
-        row(R.string.pref_auto_reconnect_title, R.string.pref_auto_reconnect_summary) { label, description ->
-            SwitchPreference(
-                title = label,
-                summary = description,
-                checked = uiState.autoReconnect,
-                onCheckedChange = onAutoReconnectChange,
-            )
-        }
-
-        row(R.string.pref_background_keepalive_title, R.string.pref_background_keepalive_summary) { label, description ->
-            SwitchPreference(
-                title = label,
-                summary = description,
-                checked = uiState.backgroundKeepalive,
-                onCheckedChange = onBackgroundKeepaliveChange,
-            )
-        }
-
-        row(R.string.pref_battery_optimization_title, R.string.pref_battery_optimization_summary) { label, description ->
-            ListItem(
-                supportingContent = { Text(description) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onRequestIgnoreBatteryOptimizations),
-            ) { Text(label) }
-            HorizontalDivider()
         }
 
         category(R.string.pref_keyboard_category)

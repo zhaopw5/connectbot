@@ -23,7 +23,6 @@ import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
@@ -94,9 +93,6 @@ data class SettingsUiState(
     val volumeUpAction: VolumeKeyAction = VolumeButton.UP.fontSizeAction,
     val volumeDownAction: VolumeKeyAction = VolumeButton.DOWN.fontSizeAction,
     val keepalive: Boolean = true,
-    val sshKeepAlive: Boolean = true,
-    val autoReconnect: Boolean = true,
-    val backgroundKeepalive: Boolean = true,
     val alwaysvisible: Boolean = true,
     val imeTogglekey: Boolean = true,
     val imeShortcutInputMode: ImeShortcutInputMode = ImeShortcutInputMode.FORCE_ASCII,
@@ -248,9 +244,6 @@ class SettingsViewModel @Inject constructor(
             volumeUpAction = prefs.volumeKeyAction(VolumeButton.UP),
             volumeDownAction = prefs.volumeKeyAction(VolumeButton.DOWN),
             keepalive = prefs.getBoolean(PreferenceConstants.KEEP_ALIVE, true),
-            sshKeepAlive = prefs.getBoolean(PreferenceConstants.SSH_KEEP_ALIVE, true),
-            autoReconnect = prefs.getBoolean(PreferenceConstants.AUTO_RECONNECT, true),
-            backgroundKeepalive = prefs.getBoolean(PreferenceConstants.BACKGROUND_KEEPALIVE, true),
             alwaysvisible = prefs.getBoolean(PreferenceConstants.KEY_ALWAYS_VISIBLE, true),
             imeTogglekey = prefs.getBoolean(PreferenceConstants.IME_TOGGLE_KEY, true),
             imeShortcutInputMode = prefs.getImeShortcutInputMode(),
@@ -372,43 +365,6 @@ class SettingsViewModel @Inject constructor(
 
     fun updateKeepAlive(value: Boolean) {
         updateBooleanPref(PreferenceConstants.KEEP_ALIVE, value) { copy(keepalive = value) }
-    }
-
-    fun updateSshKeepAlive(value: Boolean) {
-        updateBooleanPref(PreferenceConstants.SSH_KEEP_ALIVE, value) { copy(sshKeepAlive = value) }
-    }
-
-    fun updateAutoReconnect(value: Boolean) {
-        updateBooleanPref(PreferenceConstants.AUTO_RECONNECT, value) { copy(autoReconnect = value) }
-    }
-
-    fun updateBackgroundKeepalive(value: Boolean) {
-        updateBooleanPref(PreferenceConstants.BACKGROUND_KEEPALIVE, value) { copy(backgroundKeepalive = value) }
-    }
-
-    /** Ask Android to exempt this app from battery optimization (required to survive Doze). */
-    fun requestIgnoreBatteryOptimizations() {
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val packageUri = Uri.parse("package:${context.packageName}")
-        val intent = if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-        } else {
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            // Some OEM ROMs do not expose the request dialog; fall back to app settings.
-            try {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } catch (_: Exception) {
-                // Nothing else we can do without an activity to host the dialog.
-            }
-        }
     }
 
     fun updateBell(value: Boolean) {

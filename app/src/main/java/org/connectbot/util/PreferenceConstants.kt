@@ -63,15 +63,6 @@ object PreferenceConstants {
 
     const val KEEP_ALIVE: String = "keepalive"
 
-    /** Send SSH_MSG_IGNORE heartbeats so idle sessions are not dropped by middleboxes. */
-    const val SSH_KEEP_ALIVE: String = "sshKeepAlive"
-
-    /** Reconnect in the background after an unexpected connection drop. */
-    const val AUTO_RECONNECT: String = "autoReconnect"
-
-    /** Hold a partial wake lock while sessions are open so keepalive heartbeats keep flowing. */
-    const val BACKGROUND_KEEPALIVE: String = "backgroundKeepalive"
-
     const val WIFI_LOCK: String = "wifilock"
 
     const val BUMPY_ARROWS: String = "bumpyarrows"
