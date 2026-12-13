@@ -44,9 +44,7 @@ connectbot-custom/                         # 本项目（ConnectBot 源码 + 本
 
 ## 构建
 
-本机工具链（已装好）：
-
-- JDK 21：`C:\Android\jdk`（Gradle 启动用）
+本机工具链（已装好）：- JDK 21：`C:\Android\jdk`（Gradle 启动用）
 - JDK 17：`C:\Android\jdk17`（build-logic 要求，已在 `~/.gradle/gradle.properties` 注册）
 - Android SDK：`C:\Android\sdk`（platform android-37.1、build-tools 37.0.0、NDK 28.2）
 
@@ -66,6 +64,9 @@ $env:JAVA_HOME="C:\Android\jdk"; $env:ANDROID_HOME="C:\Android\sdk"
 
 - `dist\ConnectBot-Custom-v1.12.0-oss-release.apk`（包名 `org.connectbot`，已签名）
 - `dist\ConnectBot-Custom-v1.12.0-oss-debug.apk`（包名 `org.connectbot.debug`）
+
+版本号显示为 `1.12.0-custom.<本地提交数>`（例如 `1.12.0-custom.4`），和官方版一眼能区分。
+App 内查看：主机列表菜单 → 帮助（Help）→ 页面底部 “Version …”。
 
 ## 安装
 
