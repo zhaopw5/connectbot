@@ -102,6 +102,18 @@ $env:JAVA_HOME="C:\Android\jdk"; $env:ANDROID_HOME="C:\Android\sdk"
 新增一门语言 = 复制一份 `values-<语言>/strings.xml` 并翻译；业务代码不用改。
 缺翻译时 Android 自动回退到 `values/strings.xml`。
 
+## 验证情况
+
+- `TotpGeneratorTest`：8 个用例，包含 RFC 6238 官方测试向量、Base32 容错、`otpauth://` 解析、
+  验证码提示识别（中英文），全部通过。
+- `DisconnectPolicyTest`：覆盖「IO/网络断线自动重连」「远端 EOF/Auth 失败不重连」
+  「快速断开优先」等场景，全部通过。
+- `:app:assembleOssDebug` 与 `:app:assembleOssRelease`（R8 + 签名）构建通过；APK 用
+  `apksigner` 校验签名通过。
+- 未做真机登录联调：本机没有可用的 Android 设备/模拟器。Robolectric 全量测试在本机受
+  Android SQLite 原生库与缺少 `sh` 的限制，大量用例在测试初始化阶段就失败（与本次改动无关），
+  因此只以定向单测 + 构建作为验证。
+
 ## 已知限制
 
 - 只在 JVM 单元测试与构建层面验证，未在真机/模拟器上跑过完整登录流程（本机没有可用设备）。
