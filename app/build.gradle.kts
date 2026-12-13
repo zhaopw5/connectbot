@@ -30,10 +30,13 @@ appVersioning {
         AndroidVersions.code(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
     }
     overrideVersionName { gitTag, _, _ ->
+        // Mark local custom builds so the installed version is easy to tell apart from the
+        // upstream release; the commit count grows with every local change.
+        val base = gitTag.rawTagName.removePrefix("v")
         if (gitTag.commitsSinceLatestTag != 0) {
-            "git-${gitTag.rawTagName}-${gitTag.commitsSinceLatestTag}"
+            "$base-custom.${gitTag.commitsSinceLatestTag}"
         } else {
-            gitTag.rawTagName
+            "$base-custom"
         }
     }
 }
