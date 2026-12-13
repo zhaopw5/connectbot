@@ -164,9 +164,47 @@ class SecurePasswordStorage @Inject constructor(
 
     private fun getPasswordKey(hostId: UUID): String = "$KEY_PREFIX$hostId"
 
+    /**
+     * Save the shared Base32 secret used to generate two-factor (TOTP) codes for a host.
+     *
+     * The secret is encrypted with the same Android Keystore key as saved passwords. Like
+     * passwords it stays out of JSON exports and database backups.
+     *
+     * @param hostId The unique host ID
+     * @param secret The Base32 TOTP secret (null or empty to clear)
+     */
+    fun saveTotpSecret(hostId: UUID, secret: String?) {
+        val key = getTotpKey(hostId)
+        if (secret.isNullOrEmpty()) {
+            prefs.edit { remove(key) }
+        } else {
+            val encrypted = encrypt(secret)
+            if (encrypted != null) {
+                prefs.edit { putString(key, encrypted) }
+            }
+        }
+    }
+
+    /** Get the saved TOTP secret for a host, or null when none is stored. */
+    fun getTotpSecret(hostId: UUID): String? {
+        val encrypted = prefs.getString(getTotpKey(hostId), null) ?: return null
+        return decrypt(encrypted)
+    }
+
+    /** Check whether a TOTP secret is saved for a host. */
+    fun hasTotpSecret(hostId: UUID): Boolean = prefs.contains(getTotpKey(hostId))
+
+    /** Delete the saved TOTP secret for a host. */
+    fun deleteTotpSecret(hostId: UUID) {
+        prefs.edit { remove(getTotpKey(hostId)) }
+    }
+
+    private fun getTotpKey(hostId: UUID): String = "$TOTP_KEY_PREFIX$hostId"
+
     companion object {
         private const val PREFS_FILE_NAME = "secure_host_passwords"
         private const val KEY_PREFIX = "password_"
+        private const val TOTP_KEY_PREFIX = "totp_"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "connectbot_password_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

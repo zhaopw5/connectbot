@@ -227,6 +227,8 @@ fun SettingsScreen(
         onSwipeSessionsChange = viewModel::updateSwipeSessions,
         onVolumeKeyActionChange = viewModel::updateVolumeKeyAction,
         onKeepAliveChange = viewModel::updateKeepAlive,
+        onSshKeepAliveChange = viewModel::updateSshKeepAlive,
+        onAutoReconnectChange = viewModel::updateAutoReconnect,
         onZmodemChange = viewModel::updateZmodem,
         onAlwaysVisibleChange = viewModel::updateAlwaysVisible,
         onImeToggleKeyChange = viewModel::updateImeToggleKey,
@@ -278,6 +280,8 @@ fun SettingsScreenContent(
     onSwipeSessionsChange: (Boolean) -> Unit,
     onVolumeKeyActionChange: (VolumeButton, VolumeKeyAction) -> Unit,
     onKeepAliveChange: (Boolean) -> Unit,
+    onSshKeepAliveChange: (Boolean) -> Unit = {},
+    onAutoReconnectChange: (Boolean) -> Unit = {},
     onAlwaysVisibleChange: (Boolean) -> Unit,
     onImeToggleKeyChange: (Boolean) -> Unit,
     onImeShortcutInputModeChange: (ImeShortcutInputMode) -> Unit,
@@ -605,6 +609,24 @@ fun SettingsScreenContent(
                 summary = description,
                 checked = uiState.keepalive,
                 onCheckedChange = onKeepAliveChange,
+            )
+        }
+
+        row(R.string.pref_ssh_keepalive_title, R.string.pref_ssh_keepalive_summary) { label, description ->
+            SwitchPreference(
+                title = label,
+                summary = description,
+                checked = uiState.sshKeepAlive,
+                onCheckedChange = onSshKeepAliveChange,
+            )
+        }
+
+        row(R.string.pref_auto_reconnect_title, R.string.pref_auto_reconnect_summary) { label, description ->
+            SwitchPreference(
+                title = label,
+                summary = description,
+                checked = uiState.autoReconnect,
+                onCheckedChange = onAutoReconnectChange,
             )
         }
 

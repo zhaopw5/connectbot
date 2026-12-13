@@ -133,6 +133,10 @@
   <string name="pref_camera_title">相机快捷键</string>
   <string name="pref_keepalive_title">保持屏幕唤醒</string>
   <string name="pref_keepalive_summary">终端运行时禁止屏幕休眠</string>
+  <string name="pref_ssh_keepalive_title">SSH 保活心跳</string>
+  <string name="pref_ssh_keepalive_summary">每 15 秒发送一次极小的 SSH 心跳，避免空闲会话被 NAT、移动网络或防火墙断开</string>
+  <string name="pref_auto_reconnect_title">断线自动重连</string>
+  <string name="pref_auto_reconnect_summary">网络或连接中断后自动重连，每次失败后等待时间逐渐加长</string>
   <string name="pref_wifilock_title">保持Wi-Fi活动</string>
   <string name="pref_wifilock_summary">会话运行时禁止Wi-Fi关闭</string>
   <string name="pref_bumpyarrows_title">触摸反馈</string>
@@ -189,6 +193,15 @@
   <string name="hostpref_password_title">密码</string>
   <string name="hostpref_password_unchanged">密码（未更改）</string>
   <string name="hostpref_clear_password">清除已保存的密码</string>
+  <string name="hostpref_totp_section_title">双因子认证（TOTP）</string>
+  <string name="hostpref_totp_summary">粘贴服务器或验证器应用提供的 Base32 密钥（也可以粘贴 otpauth:// 链接）。ConnectBot 会自动填写 6 位验证码，密钥只需输入一次。</string>
+  <string name="hostpref_totp_secret_title">2FA 密钥</string>
+  <string name="hostpref_totp_secret_unchanged">2FA 密钥（已保存）</string>
+  <string name="hostpref_totp_secret_hint">Base32 密钥或 otpauth:// 链接</string>
+  <string name="hostpref_totp_current_code">当前验证码：%1$s（剩余 %2$d 秒）</string>
+  <string name="hostpref_totp_invalid">这不是有效的 Base32 密钥</string>
+  <string name="hostpref_totp_clear">删除已保存的 2FA 密钥</string>
+  <string name="hostpref_totp_saved">2FA 密钥已保存，之后会自动填写验证码</string>
   <string name="hostpref_hostname_title">主机</string>
   <string name="hostpref_port_title">端口</string>
   <string name="hostpref_profile_title">个人资料</string>
@@ -283,6 +296,7 @@
   <string name="terminal_auth_pass">尝试使用“密码” 进行身份验证</string>
   <string name="terminal_auth_pass_fail">“密码”验证失败</string>
   <string name="terminal_auth_saved_password">正在尝试使用已保存的密码……</string>
+  <string name="terminal_auth_totp">正在自动填写双因子验证码……</string>
   <string name="terminal_auth_saved_password_fail">保存的密码验证失败</string>
   <string name="terminal_auth_pubkey_any">尝试“公钥”验证，使用内存中的任何公钥</string>
   <string name="terminal_auth_pubkey_invalid">所选公钥失效,请在主机中重新选择</string>

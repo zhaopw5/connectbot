@@ -30,3 +30,7 @@ build/
 
 # Jenkinsfile-runner
 \.jenkinsfile-runner/
+
+# local release packaging
+/dist/
+/signing/

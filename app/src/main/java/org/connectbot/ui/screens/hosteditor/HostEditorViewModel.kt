@@ -38,6 +38,7 @@ import org.connectbot.data.HostRepository
 import org.connectbot.data.ProfileRepository
 import org.connectbot.data.PubkeyRepository
 import org.connectbot.data.entity.AutomationAction
+import org.connectbot.R
 import org.connectbot.data.entity.Host
 import org.connectbot.data.entity.HostCryptoConfig
 import org.connectbot.data.entity.Profile
@@ -59,6 +60,7 @@ import org.connectbot.util.CryptoProviderState
 import org.connectbot.util.HostConstants
 import org.connectbot.util.InstallMosh
 import org.connectbot.util.SecurePasswordStorage
+import org.connectbot.util.TotpGenerator
 import org.connectbot.util.readGlobalCryptoPolicy
 import java.util.UUID
 import javax.inject.Inject
@@ -97,6 +99,9 @@ data class HostEditorUiState(
     val telnetNewlinePolicy: TelnetNewlinePolicy = TelnetNewlinePolicy.LF_TO_CRLF,
     val password: String = "",
     val hasExistingPassword: Boolean = false,
+    /** Base32 TOTP key typed or pasted in the host editor; never persisted in saved state. */
+    val totpSecret: String = "",
+    val hasExistingTotpSecret: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
     val isSaving: Boolean = false,
     // Mosh-specific fields
@@ -159,7 +164,7 @@ class HostEditorViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             uiState.collect { state ->
-                if (!state.isLoading) savedStateHandle["formDraft"] = state.copy(password = "", availablePubkeys = emptyList(), availableProfiles = emptyList(), availableJumpHosts = emptyList(), algorithmCatalog = emptyMap(), algorithmDefaults = emptyMap(), isLoading = false, isSaving = false, isMoshInstalling = false)
+                if (!state.isLoading) savedStateHandle["formDraft"] = state.copy(password = "", totpSecret = "", availablePubkeys = emptyList(), availableProfiles = emptyList(), availableJumpHosts = emptyList(), algorithmCatalog = emptyMap(), algorithmDefaults = emptyMap(), isLoading = false, isSaving = false, isMoshInstalling = false)
             }
         }
         observePubkeys()
@@ -223,6 +228,7 @@ class HostEditorViewModel @Inject constructor(
                 val host = repository.findHostById(hostId)
                 if (host != null) {
                     val hasPassword = securePasswordStorage.hasPassword(hostId)
+                    val hasTotpSecret = securePasswordStorage.hasTotpSecret(hostId)
                     _uiState.update {
                         it.copy(
                             crypto = host.crypto,
@@ -247,6 +253,7 @@ class HostEditorViewModel @Inject constructor(
                             telnetNonBinaryPolicy = host.telnetNonBinaryPolicy,
                             telnetNewlinePolicy = host.telnetNewlinePolicy,
                             hasExistingPassword = hasPassword,
+                            hasExistingTotpSecret = hasTotpSecret,
                             hasUnsavedChanges = false,
                             // Mosh-specific fields
                             moshPort = host.moshPort.toString(),
@@ -458,6 +465,14 @@ class HostEditorViewModel @Inject constructor(
         _uiState.update { it.copy(password = "", hasExistingPassword = false, hasUnsavedChanges = true) }
     }
 
+    fun updateTotpSecret(value: String) {
+        _uiState.update { it.copy(totpSecret = value, hasUnsavedChanges = true) }
+    }
+
+    fun clearSavedTotpSecret() {
+        _uiState.update { it.copy(totpSecret = "", hasExistingTotpSecret = false, hasUnsavedChanges = true) }
+    }
+
     fun updateMoshPort(value: String) {
         if (value.isEmpty() || value.all { it.isDigit() }) {
             _uiState.update { it.copy(moshPort = value, hasUnsavedChanges = true) }
@@ -479,6 +494,11 @@ class HostEditorViewModel @Inject constructor(
     suspend fun saveHost(): Boolean {
         if (_uiState.value.isSaving) return false
         if (_uiState.value.protocol == "mosh" && !_uiState.value.isMoshNetworkTimeoutValid) return false
+        val pendingTotpSecret = TotpGenerator.secretFromInput(_uiState.value.totpSecret)
+        if (_uiState.value.protocol == "ssh" && pendingTotpSecret.isNotEmpty() && !TotpGenerator.isValidSecret(pendingTotpSecret)) {
+            _uiState.update { it.copy(error = context.getString(R.string.hostpref_totp_invalid)) }
+            return false
+        }
         _uiState.update { it.copy(isSaving = true, error = null) }
         try {
             val state = _uiState.value
@@ -555,6 +575,12 @@ class HostEditorViewModel @Inject constructor(
                     securePasswordStorage.deletePassword(savedHost.id)
                 }
                 // If password is empty but hasExistingPassword is true, keep existing
+                if (pendingTotpSecret.isNotEmpty()) {
+                    securePasswordStorage.saveTotpSecret(savedHost.id, pendingTotpSecret)
+                } else if (!state.hasExistingTotpSecret) {
+                    securePasswordStorage.deleteTotpSecret(savedHost.id)
+                }
+                // If the key field is empty but one is already stored, keep it
             }
             return true
         } catch (e: Exception) {

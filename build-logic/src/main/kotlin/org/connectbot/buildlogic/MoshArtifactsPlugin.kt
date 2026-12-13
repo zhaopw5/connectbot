@@ -46,6 +46,7 @@ class MoshArtifactsPlugin : Plugin<Project> {
             releaseTag.set(extension.releaseTag)
             jniLibsDirectory.set(project.layout.buildDirectory.dir("generated/mosh/$flavor/jniLibs"))
             assetsDirectory.set(project.layout.buildDirectory.dir("generated/mosh/$flavor/assets"))
+            cachedArchivesDirectory.set(project.rootProject.layout.projectDirectory.dir("gradle/mosh-cache"))
         }
     }
 }

@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.connectbot.BuildConfig
 import org.connectbot.R
@@ -103,6 +105,7 @@ import org.connectbot.ui.theme.ConnectBotTheme
 import org.connectbot.util.HostConstants
 import org.connectbot.util.LocalFontProvider
 import org.connectbot.util.TerminalFont
+import org.connectbot.util.TotpGenerator
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -191,6 +194,8 @@ fun HostEditorScreen(
         onTelnetNewlinePolicyChange = viewModel::updateTelnetNewlinePolicy,
         onPasswordChange = viewModel::updatePassword,
         onClearPassword = viewModel::clearSavedPassword,
+        onTotpSecretChange = viewModel::updateTotpSecret,
+        onClearTotpSecret = viewModel::clearSavedTotpSecret,
         onMoshPortChange = viewModel::updateMoshPort,
         onMoshNetworkTimeoutChange = viewModel::updateMoshNetworkTimeout,
         onMoshServerChange = viewModel::updateMoshServer,
@@ -226,6 +231,8 @@ fun HostEditorScreenContent(
     onIpVersionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onClearPassword: () -> Unit,
+    onTotpSecretChange: (String) -> Unit = {},
+    onClearTotpSecret: () -> Unit = {},
     onSaveHost: suspend () -> Boolean,
     modifier: Modifier = Modifier,
     keyboardContent: @Composable () -> Unit = {},
@@ -568,6 +575,17 @@ fun HostEditorScreenContent(
                             }
                         }
                     }
+
+                    // Two-factor (TOTP) key. SSH only: the code is answered through
+                    // keyboard-interactive during authentication.
+                    if (uiState.protocol == "ssh") {
+                        TotpSection(
+                            secret = uiState.totpSecret,
+                            hasExistingSecret = uiState.hasExistingTotpSecret,
+                            onSecretChange = onTotpSecretChange,
+                            onClearSecret = onClearTotpSecret,
+                        )
+                    }
                 }
             }
 
@@ -731,6 +749,79 @@ fun HostEditorScreenContent(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Two-factor (TOTP) key editor.
+ *
+ * Shows the code the key currently produces so the user can verify it against the
+ * server's own authenticator before saving, and how long that code stays valid.
+ */
+@Composable
+private fun TotpSection(
+    secret: String,
+    hasExistingSecret: Boolean,
+    onSecretChange: (String) -> Unit,
+    onClearSecret: () -> Unit,
+) {
+    val normalized = remember(secret) { TotpGenerator.secretFromInput(secret) }
+    val isValid = normalized.isEmpty() || TotpGenerator.isValidSecret(normalized)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(normalized) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val code = if (isValid && normalized.isNotEmpty()) TotpGenerator.currentCode(normalized, now) else null
+    val secondsLeft = TotpGenerator.secondsRemaining(now)
+
+    HorizontalDivider(modifier = Modifier.padding(top = 16.dp))
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text(
+            text = stringResource(R.string.hostpref_totp_section_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.hostpref_totp_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedTextField(
+            value = secret,
+            onValueChange = onSecretChange,
+            label = {
+                Text(
+                    if (hasExistingSecret && secret.isEmpty()) {
+                        stringResource(R.string.hostpref_totp_secret_unchanged)
+                    } else {
+                        stringResource(R.string.hostpref_totp_secret_title)
+                    },
+                )
+            },
+            placeholder = { Text(stringResource(R.string.hostpref_totp_secret_hint)) },
+            isError = !isValid,
+            supportingText = {
+                when {
+                    !isValid -> Text(stringResource(R.string.hostpref_totp_invalid))
+                    code != null -> Text(stringResource(R.string.hostpref_totp_current_code, code, secondsLeft))
+                }
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .testTag("totp_secret_input"),
+            singleLine = true,
+        )
+        if (hasExistingSecret) {
+            TextButton(onClick = onClearSecret, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.hostpref_totp_clear))
+            }
+        }
+    }
+}
+
 @Composable
 private fun ColorSelector(
     selectedColor: String,

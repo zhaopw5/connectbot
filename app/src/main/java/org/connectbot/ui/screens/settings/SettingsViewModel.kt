@@ -93,6 +93,8 @@ data class SettingsUiState(
     val volumeUpAction: VolumeKeyAction = VolumeButton.UP.fontSizeAction,
     val volumeDownAction: VolumeKeyAction = VolumeButton.DOWN.fontSizeAction,
     val keepalive: Boolean = true,
+    val sshKeepAlive: Boolean = true,
+    val autoReconnect: Boolean = true,
     val alwaysvisible: Boolean = true,
     val imeTogglekey: Boolean = true,
     val imeShortcutInputMode: ImeShortcutInputMode = ImeShortcutInputMode.FORCE_ASCII,
@@ -244,6 +246,8 @@ class SettingsViewModel @Inject constructor(
             volumeUpAction = prefs.volumeKeyAction(VolumeButton.UP),
             volumeDownAction = prefs.volumeKeyAction(VolumeButton.DOWN),
             keepalive = prefs.getBoolean(PreferenceConstants.KEEP_ALIVE, true),
+            sshKeepAlive = prefs.getBoolean(PreferenceConstants.SSH_KEEP_ALIVE, true),
+            autoReconnect = prefs.getBoolean(PreferenceConstants.AUTO_RECONNECT, true),
             alwaysvisible = prefs.getBoolean(PreferenceConstants.KEY_ALWAYS_VISIBLE, true),
             imeTogglekey = prefs.getBoolean(PreferenceConstants.IME_TOGGLE_KEY, true),
             imeShortcutInputMode = prefs.getImeShortcutInputMode(),
@@ -365,6 +369,14 @@ class SettingsViewModel @Inject constructor(
 
     fun updateKeepAlive(value: Boolean) {
         updateBooleanPref(PreferenceConstants.KEEP_ALIVE, value) { copy(keepalive = value) }
+    }
+
+    fun updateSshKeepAlive(value: Boolean) {
+        updateBooleanPref(PreferenceConstants.SSH_KEEP_ALIVE, value) { copy(sshKeepAlive = value) }
+    }
+
+    fun updateAutoReconnect(value: Boolean) {
+        updateBooleanPref(PreferenceConstants.AUTO_RECONNECT, value) { copy(autoReconnect = value) }
     }
 
     fun updateBell(value: Boolean) {

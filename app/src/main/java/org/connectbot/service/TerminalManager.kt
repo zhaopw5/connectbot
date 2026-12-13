@@ -255,6 +255,10 @@ class TerminalManager :
 
     private val pendingReconnect: MutableList<WeakReference<TerminalBridge>> = ArrayList()
 
+    /** Consecutive automatic reconnect attempts per bridge, used for exponential backoff. */
+    private val reconnectAttempts = ConcurrentHashMap<TerminalBridge, Int>()
+    private val reconnectNotBefore = ConcurrentHashMap<TerminalBridge, Long>()
+
     internal var hardKeyboardHidden = false
 
     override fun onCreate() {
@@ -389,6 +393,7 @@ class TerminalManager :
         }
 
         for (bridge in bridges) {
+            forgetReconnect(bridge)
             bridge.dispatchDisconnect(DisconnectReason.USER_REQUESTED)
         }
     }
@@ -520,6 +525,7 @@ class TerminalManager :
     override fun onDisconnected(bridge: TerminalBridge) {
         var shouldHideRunningNotification = false
         Timber.d("Bridge Disconnected. Removing it.")
+        forgetReconnect(bridge)
         endedSessionAttention[bridge.host.id] = bridge.sessionAttention
 
         synchronized(_bridges) {
@@ -1074,17 +1080,50 @@ class TerminalManager :
      * or later when connectivity is restored depending on whether we're
      * currently connected.
      *
+     * Consecutive failures back off (2 s, 4 s, 8 s … capped at 30 s) so a server that is
+     * still down — or a captive portal that accepts TCP — is not hammered with a login
+     * attempt every few milliseconds. The counter resets once the bridge connects.
+     *
      * @param bridge the TerminalBridge to reconnect when possible
      */
     fun requestReconnect(bridge: TerminalBridge) {
+        val attempt = (reconnectAttempts[bridge] ?: 0) + 1
+        reconnectAttempts[bridge] = attempt
+        val backoffMs = if (attempt <= 1) {
+            0L
+        } else {
+            minOf(MAX_RECONNECT_BACKOFF_MS, RECONNECT_BACKOFF_BASE_MS shl minOf(attempt - 2, 4))
+        }
+        reconnectNotBefore[bridge] = System.currentTimeMillis() + backoffMs
+
         synchronized(pendingReconnect) {
-            pendingReconnect.add(WeakReference(bridge))
-            if (!bridge.isUsingNetwork() ||
-                connectivityMonitor.getCurrentNetworkInfo()?.isConnected == true
+            if (pendingReconnect.none { it.get() === bridge }) {
+                pendingReconnect.add(WeakReference(bridge))
+            }
+            if (backoffMs == 0L && (!bridge.isUsingNetwork() ||
+                    connectivityMonitor.getCurrentNetworkInfo()?.isConnected == true)
             ) {
                 reconnectPending()
             }
         }
+
+        if (backoffMs > 0L) {
+            scope.launch {
+                delay(backoffMs)
+                reconnectPending()
+            }
+        }
+    }
+
+    /** Forget reconnect backoff after a successful connection. */
+    fun onBridgeConnected(bridge: TerminalBridge) {
+        reconnectAttempts.remove(bridge)
+        reconnectNotBefore.remove(bridge)
+    }
+
+    private fun forgetReconnect(bridge: TerminalBridge) {
+        reconnectAttempts.remove(bridge)
+        reconnectNotBefore.remove(bridge)
     }
 
     /**
@@ -1092,12 +1131,18 @@ class TerminalManager :
      * was lost.
      */
     private fun reconnectPending() {
+        val now = System.currentTimeMillis()
         synchronized(pendingReconnect) {
-            for (ref in pendingReconnect) {
-                val bridge = ref.get() ?: continue
+            val iterator = pendingReconnect.iterator()
+            while (iterator.hasNext()) {
+                val bridge = iterator.next().get() ?: run {
+                    iterator.remove()
+                    continue
+                }
+                if ((reconnectNotBefore[bridge] ?: 0L) > now) continue
+                iterator.remove()
                 bridge.startConnection()
             }
-            pendingReconnect.clear()
         }
     }
 
@@ -1122,6 +1167,12 @@ class TerminalManager :
         const val TAG = "CB.TerminalManager"
 
         const val VIBRATE_DURATION: Long = 30
+
+        /** First retry waits this long; each further failure doubles the delay. */
+        const val RECONNECT_BACKOFF_BASE_MS: Long = 2_000L
+
+        /** Never wait longer than this between automatic reconnect attempts. */
+        const val MAX_RECONNECT_BACKOFF_MS: Long = 30_000L
 
         // Must match AUTH_VALIDITY_DURATION_SECONDS in BiometricKeyManager
         const val BIOMETRIC_AUTH_VALIDITY_SECONDS = 30

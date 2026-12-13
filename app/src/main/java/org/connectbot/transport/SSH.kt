@@ -92,9 +92,11 @@ import org.connectbot.sshlib.transport.Transport
 import org.connectbot.sshlib.transport.TransportFactory
 import org.connectbot.util.CryptoProviderState
 import org.connectbot.util.HostConstants
+import org.connectbot.util.PreferenceConstants
 import org.connectbot.util.PubkeyConstants
 import org.connectbot.util.PubkeyUtils
 import org.connectbot.util.SshKeyType
+import org.connectbot.util.TotpGenerator
 import org.connectbot.util.UrlUtils
 import org.connectbot.util.readGlobalCryptoPolicy
 import org.connectbot.util.titleRes
@@ -113,6 +115,13 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
+
+/**
+ * Interval for SSH_MSG_IGNORE heartbeats. NAT routers, mobile carriers and firewalls commonly
+ * drop an idle TCP flow after 60-300 seconds; 15 seconds matches the proven keepalive used by
+ * the user's SSH-D Proxy app and keeps every intermediary's idle timer refreshed.
+ */
+private const val SSH_KEEP_ALIVE_INTERVAL_MS = 15_000L
 
 /**
  * @author Kenny Root
@@ -214,6 +223,29 @@ open class SSH : AbsTransport {
     private val jumpClients = mutableListOf<SshClient>()
 
     private val savedPasswordsTried = mutableSetOf<UUID>()
+
+    /** Cached per-connection TOTP secret so the Keystore is only unlocked once per session. */
+    private var totpSecretCached = false
+    private var totpSecret: String? = null
+
+    /** Counts authentication rounds so a rejected one-time password waits for a new window. */
+    private var authenticationAttempt = 0
+    private var lastAuthUsedKeyboardInteractive = false
+
+    private fun sshKeepAliveIntervalMs(): Long = if (manager?.prefs?.getBoolean(PreferenceConstants.SSH_KEEP_ALIVE, true) == true) {
+        SSH_KEEP_ALIVE_INTERVAL_MS
+    } else {
+        0L
+    }
+
+    private fun totpSecretFor(currentHost: Host): String? {
+        if (!totpSecretCached) {
+            totpSecret = manager?.securePasswordStorage?.getTotpSecret(currentHost.id)
+                ?.takeIf { TotpGenerator.isValidSecret(it) }
+            totpSecretCached = true
+        }
+        return totpSecret
+    }
 
     // Advertised methods alone do not mean the server will accept credentials for them.
     private val credentialMethods = mutableSetOf<String>()
@@ -437,7 +469,17 @@ open class SSH : AbsTransport {
     }
 
     internal open suspend fun authenticate(): AuthResult? {
+        lastAuthUsedKeyboardInteractive = credentialMethods.contains("keyboard-interactive")
         credentialMethods.clear()
+        // A one-time password the server just rejected must not be resent inside the same
+        // 30-second window: it would only burn another failed attempt. Only wait when the
+        // previous round actually used a code, so other auth failures retry immediately.
+        if (authenticationAttempt > 0 && lastAuthUsedKeyboardInteractive) {
+            host?.let { current ->
+                if (totpSecretFor(current) != null) TotpGenerator.waitForFreshWindow()
+            }
+        }
+        authenticationAttempt++
         if (host?.username.isNullOrEmpty()) {
             val username = requestLoginPrompt(
                 null,
@@ -554,9 +596,28 @@ open class SSH : AbsTransport {
                             keyboardInteractiveStarted = true
                             bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_ki))
                         }
+
+                        // One code answers every OTP prompt in this round; servers sometimes ask
+                        // for password and verification code in the same keyboard-interactive call.
+                        var totpCode: String? = null
+                        val secret = totpSecretFor(currentHost)
+                        if (secret != null && prompts.any { TotpGenerator.isTotpPrompt(it.text, it.echo) }) {
+                            TotpGenerator.waitForFreshWindow()
+                            totpCode = TotpGenerator.currentCode(secret)
+                            if (totpCode != null) {
+                                bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_totp))
+                            } else {
+                                Timber.w("Stored TOTP secret for %s could not produce a code", currentHost.id)
+                            }
+                        }
+
                         return prompts.map { prompt ->
                             credentialMethods.add("keyboard-interactive")
                             val isPassword = !prompt.echo
+
+                            if (totpCode != null && TotpGenerator.isTotpPrompt(prompt.text, prompt.echo)) {
+                                return@map totpCode
+                            }
 
                             if (isPassword && currentHost.id !in savedPasswordsTried) {
                                 val savedPassword = manager?.securePasswordStorage?.getPassword(currentHost.id)
@@ -1027,6 +1088,7 @@ open class SSH : AbsTransport {
             this.hostKeyAlgorithms = policyHostKeyOrder(jumpHost, policy, crypto)
             this.hostKeyVerifier = ConnectBotHostKeyVerifier(jumpHost)
             this.enableCompression = jumpHost.compression
+            keepAliveIntervalMs = sshKeepAliveIntervalMs()
         }
 
         jumpFailureReason = DisconnectReason.IO_ERROR
@@ -1215,6 +1277,10 @@ open class SSH : AbsTransport {
         savedPasswordsTried.clear()
         keyUseDecisions.clear()
         loginCancelled = false
+        totpSecretCached = false
+        totpSecret = null
+        authenticationAttempt = 0
+        lastAuthUsedKeyboardInteractive = false
         jumpFailureReason = DisconnectReason.IO_ERROR
         val currentHost = host ?: return
 
@@ -1253,6 +1319,8 @@ open class SSH : AbsTransport {
             this.hostKeyAlgorithms = policyHostKeyOrder(currentHost, policy, crypto)
             this.hostKeyVerifier = verifier
             this.enableCompression = compressionEnabled
+            // Keep NAT/firewall state alive so idle sessions are not silently dropped.
+            keepAliveIntervalMs = sshKeepAliveIntervalMs()
             // The bridge owns teardown after the session's output has been read.
             // Mosh also needs its launcher channel to close without ending the handoff.
             this.autoDisconnectOnLastChannelClose = false

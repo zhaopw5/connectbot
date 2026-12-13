@@ -41,6 +41,9 @@ abstract class PrepareMoshArtifacts : DefaultTask() {
 
     @get:Input abstract val releaseApiBaseUrl: Property<String>
 
+    /** Optional pre-seeded archives so offline builds do not need to reach github.com. */
+    @get:org.gradle.api.tasks.Internal abstract val cachedArchivesDirectory: DirectoryProperty
+
     // Construct actions during configuration so they capture only cache-compatible services.
     private val directDownloads = ABIS.associateWith { newDownload() }
     private val fallbackDownloads = ABIS.associateWith { newDownload() }
@@ -67,30 +70,40 @@ abstract class PrepareMoshArtifacts : DefaultTask() {
         jniLibsRoot.deleteRecursively()
         assetsRoot.deleteRecursively()
         var releaseAssets: List<*>? = null
+        // Offline builds can pre-seed the archives under gradle/mosh-cache/<tag>/ so the
+        // build does not depend on reaching github.com from the Gradle JVM.
+        val cacheRoot = cachedArchivesDirectory.get().asFile.resolve(tag)
         ABIS.forEach { abi ->
             val archive = temporaryDir.resolve("$tag/mosh-android-$abi.zip")
             var lastFailure: IOException? = null
-            if (releaseAssets == null) {
-                try {
-                    download(directDownloads.getValue(abi), "${releaseBaseUrl.get()}/$tag/mosh-android-$abi.zip", archive)
-                } catch (e: IOException) {
-                    lastFailure = e
-                }
-            }
-            if (lastFailure != null || releaseAssets != null) {
-                logger.lifecycle("Downloading Mosh archive for $abi through the GitHub release API")
-                try {
-                    val assets = releaseAssets ?: run {
-                        val metadata = temporaryDir.resolve("$tag/release.json")
-                        download(metadataDownload, "${releaseApiBaseUrl.get()}/$tag", metadata, "application/vnd.github+json")
-                        val release = JsonSlurper().parse(metadata) as Map<*, *>
-                        (release["assets"] as List<*>).also { releaseAssets = it }
+            val cachedArchive = cacheRoot.resolve("mosh-android-$abi.zip")
+            if (cachedArchive.isFile && cachedArchive.length() > 0) {
+                logger.lifecycle("Using cached Mosh archive for $abi")
+                archive.parentFile.mkdirs()
+                cachedArchive.copyTo(archive, overwrite = true)
+            } else {
+                if (releaseAssets == null) {
+                    try {
+                        download(directDownloads.getValue(abi), "${releaseBaseUrl.get()}/$tag/mosh-android-$abi.zip", archive)
+                    } catch (e: IOException) {
+                        lastFailure = e
                     }
-                    val asset = assets.filterIsInstance<Map<*, *>>().first { it["name"] == "mosh-android-$abi.zip" }
-                    download(fallbackDownloads.getValue(abi), asset["url"] as String, archive)
-                } catch (e: Exception) {
-                    lastFailure?.let { e.addSuppressed(it) }
-                    throw e
+                }
+                if (lastFailure != null || releaseAssets != null) {
+                    logger.lifecycle("Downloading Mosh archive for $abi through the GitHub release API")
+                    try {
+                        val assets = releaseAssets ?: run {
+                            val metadata = temporaryDir.resolve("$tag/release.json")
+                            download(metadataDownload, "${releaseApiBaseUrl.get()}/$tag", metadata, "application/vnd.github+json")
+                            val release = JsonSlurper().parse(metadata) as Map<*, *>
+                            (release["assets"] as List<*>).also { releaseAssets = it }
+                        }
+                        val asset = assets.filterIsInstance<Map<*, *>>().first { it["name"] == "mosh-android-$abi.zip" }
+                        download(fallbackDownloads.getValue(abi), asset["url"] as String, archive)
+                    } catch (e: Exception) {
+                        lastFailure?.let { e.addSuppressed(it) }
+                        throw e
+                    }
                 }
             }
             extractArchive(archive, abi, abi == ABIS.first(), jniLibsRoot, assetsRoot)

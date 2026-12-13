@@ -1099,6 +1099,7 @@ class TerminalBridge {
         authenticationFailure = null
         disconnectReason = DisconnectReason.UNKNOWN
         sessionAttention.onReconnected()
+        manager.onBridgeConnected(this)
 
         // We no longer need our local output.
         localOutput.clear()
@@ -1215,6 +1216,7 @@ class TerminalBridge {
                 host.quickDisconnect,
                 host.stayConnected,
                 sessionAttention.snapshot().unreadOutput,
+                autoReconnect = manager.prefs.getBoolean(PreferenceConstants.AUTO_RECONNECT, true),
             )
         ) {
             is DisconnectAction.CloseImmediately -> {

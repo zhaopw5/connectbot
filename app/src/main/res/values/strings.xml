@@ -424,6 +424,16 @@
 	<!-- Summary for the camera shortcut usage preference -->
 	<string name="pref_keepalive_summary">"Prevent the screen from turning off when working in a console"</string>
 
+	<!-- Name for the SSH keepalive preference -->
+	<string name="pref_ssh_keepalive_title">"SSH keepalive heartbeats"</string>
+	<!-- Summary for the SSH keepalive preference -->
+	<string name="pref_ssh_keepalive_summary">"Send a tiny SSH heartbeat every 15 seconds so NAT routers, mobile carriers and firewalls do not drop idle sessions"</string>
+
+	<!-- Name for the automatic reconnect preference -->
+	<string name="pref_auto_reconnect_title">"Reconnect automatically"</string>
+	<!-- Summary for the automatic reconnect preference -->
+	<string name="pref_auto_reconnect_summary">"Reconnect silently after a network or connection drop, waiting longer between each retry"</string>
+
 	<!-- Name for the Wi-Fi lock preference -->
 	<string name="pref_wifilock_title">"Keep Wi-Fi active"</string>
 	<!-- Summary for the Wi-Fi lock preference -->
@@ -562,6 +572,24 @@
 	<string name="hostpref_password_unchanged">"Password (unchanged)"</string>
 	<!-- Button to clear a saved password -->
 	<string name="hostpref_clear_password">"Clear saved password"</string>
+	<!-- Section header for the two-factor (TOTP) settings in the host editor -->
+	<string name="hostpref_totp_section_title">"Two-factor authentication (TOTP)"</string>
+	<!-- Explains what the stored TOTP key is used for -->
+	<string name="hostpref_totp_summary">"Paste the Base32 key (or otpauth:// URI) from your server or authenticator app. ConnectBot will fill the 6-digit code automatically, so the key is only entered once."</string>
+	<!-- Label of the TOTP secret input -->
+	<string name="hostpref_totp_secret_title">"2FA secret key"</string>
+	<!-- Label when a TOTP key is already stored -->
+	<string name="hostpref_totp_secret_unchanged">"2FA secret key (saved)"</string>
+	<!-- Placeholder for the TOTP secret input -->
+	<string name="hostpref_totp_secret_hint">"Base32 key or otpauth:// URI"</string>
+	<!-- Shows the code that would be sent right now and how long it stays valid -->
+	<string name="hostpref_totp_current_code">"Current code: %1$s (%2$d s left)"</string>
+	<!-- Validation error for an unusable TOTP secret -->
+	<string name="hostpref_totp_invalid">"This is not a valid Base32 key"</string>
+	<!-- Button that deletes the stored 2FA key -->
+	<string name="hostpref_totp_clear">"Delete saved 2FA key"</string>
+	<!-- Confirmation that the 2FA key was stored with the host -->
+	<string name="hostpref_totp_saved">"2FA key saved; codes are filled automatically"</string>
 
 	<!-- Hostname field title for host editor preference -->
 	<string name="hostpref_hostname_title">"Host"</string>
@@ -874,6 +902,8 @@
 	<string name="terminal_auth_pass_fail">"Authentication method 'password' failed"</string>
 	<!-- Message shown in terminal when attempting saved password authentication -->
 	<string name="terminal_auth_saved_password">"Trying saved password…"</string>
+	<!-- Message shown in terminal when a stored TOTP key is used for two-factor authentication -->
+	<string name="terminal_auth_totp">"Filling the two-factor code automatically…"</string>
 	<!-- Message shown in terminal when saved password authentication fails -->
 	<string name="terminal_auth_saved_password_fail">"Saved password authentication failed"</string>
 
