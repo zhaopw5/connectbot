@@ -599,9 +599,14 @@ open class SSH : AbsTransport {
 
                         // One code answers every OTP prompt in this round; servers sometimes ask
                         // for password and verification code in the same keyboard-interactive call.
+                        // Some PAM stacks put the wording in the instruction and leave the prompt
+                        // text empty, so fall back to it when matching.
+                        val isOneTimePrompt = { prompt: KeyboardInteractiveCallback.Prompt ->
+                            TotpGenerator.isTotpPrompt(prompt.text.ifBlank { instruction }, prompt.echo)
+                        }
                         var totpCode: String? = null
                         val secret = totpSecretFor(currentHost)
-                        if (secret != null && prompts.any { TotpGenerator.isTotpPrompt(it.text, it.echo) }) {
+                        if (secret != null && prompts.any(isOneTimePrompt)) {
                             TotpGenerator.waitForFreshWindow()
                             totpCode = TotpGenerator.currentCode(secret)
                             if (totpCode != null) {
@@ -615,7 +620,7 @@ open class SSH : AbsTransport {
                             credentialMethods.add("keyboard-interactive")
                             val isPassword = !prompt.echo
 
-                            if (totpCode != null && TotpGenerator.isTotpPrompt(prompt.text, prompt.echo)) {
+                            if (totpCode != null && isOneTimePrompt(prompt)) {
                                 return@map totpCode
                             }
 

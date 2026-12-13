@@ -156,33 +156,46 @@ object TotpGenerator {
      * anything that mentions a password/passphrase is left for the normal password flow.
      */
     fun isTotpPrompt(text: String?, echo: Boolean): Boolean {
-        if (echo) return false
-        val prompt = text.orEmpty().lowercase(Locale.US)
+        val prompt = text.orEmpty().trim().lowercase(Locale.US)
         if (prompt.isBlank()) return false
-        // "One-time password (OTP):" is a code prompt even though it says "password", so look
-        // for an explicit one-time marker before ruling anything out.
-        val markers = listOf(
+
+        // Phrases that only appear on a one-time-code prompt. Besides the usual wording this
+        // covers custom PAM prompts such as "your 2nd factor(pezhao)".
+        val oneTimeMarkers = listOf(
             "otp",
             "one-time",
             "one time",
+            "2fa",
+            "two-factor",
+            "two factor",
+            "2nd factor",
+            "second factor",
             "verification code",
             "verify code",
             "authentication code",
             "authenticator code",
             "passcode",
             "security code",
-            "2fa",
-            "two-factor",
-            "two factor",
+            "verification",
             "token",
             "验证码",
             "动态码",
             "口令",
             "令牌",
         )
-        if (markers.none { prompt.contains(it) }) return false
-        // Never hijack a real password/passphrase prompt.
-        return !(prompt.contains("passphrase") || prompt.contains("密码"))
+        val mentionsPassword = prompt.contains("password") ||
+            prompt.contains("passphrase") ||
+            prompt.contains("密码")
+        val explicitOtp = oneTimeMarkers.any { prompt.contains(it) }
+
+        // A real password/passphrase prompt must never be answered with a code.
+        if (mentionsPassword && !explicitOtp) return false
+        if (explicitOtp) return true
+
+        // Short prompts such as "Code:" or "Enter code" are one-time codes as well.
+        return prompt.contains("code") || prompt.contains("pin")
+        // The echo flag is deliberately ignored: a few PAM modules mark the code prompt as
+        // visible, and an explicitly stored key should still be able to answer it.
     }
 
     private fun decodeBase32(secret: String?): ByteArray {

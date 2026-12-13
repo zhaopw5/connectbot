@@ -72,9 +72,20 @@ class TotpGeneratorTest {
     }
 
     @Test
-    fun `never treats password or echoed prompts as one-time codes`() {
+    fun `detects custom second factor prompts`() {
+        assertThat(TotpGenerator.isTotpPrompt("your 2nd factor(pezhao)", echo = false)).isTrue()
+        assertThat(TotpGenerator.isTotpPrompt("Your 2nd factor(PeZhao)", echo = true)).isTrue()
+        assertThat(TotpGenerator.isTotpPrompt("Second factor:", echo = false)).isTrue()
+        assertThat(TotpGenerator.isTotpPrompt("Enter code", echo = false)).isTrue()
+        assertThat(TotpGenerator.isTotpPrompt("6-digit PIN:", echo = false)).isTrue()
+    }
+
+    @Test
+    fun `never treats password prompts as one-time codes`() {
         assertThat(TotpGenerator.isTotpPrompt("Password:", echo = false)).isFalse()
-        assertThat(TotpGenerator.isTotpPrompt("Verification code:", echo = true)).isFalse()
         assertThat(TotpGenerator.isTotpPrompt("Passphrase for key:", echo = false)).isFalse()
+        assertThat(TotpGenerator.isTotpPrompt("请输入密码", echo = false)).isFalse()
+        assertThat(TotpGenerator.isTotpPrompt("Login:", echo = false)).isFalse()
+        assertThat(TotpGenerator.isTotpPrompt("", echo = false)).isFalse()
     }
 }
