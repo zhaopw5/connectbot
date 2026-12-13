@@ -26,7 +26,43 @@ class DisconnectPolicyTest {
         reason: DisconnectReason,
         quickDisconnect: Boolean = false,
         stayConnected: Boolean = false,
-    ) = DisconnectPolicy.decide(reason, quickDisconnect, stayConnected)
+        autoReconnect: Boolean = false,
+    ) = DisconnectPolicy.decide(reason, quickDisconnect, stayConnected, autoReconnect = autoReconnect)
+
+    // Automatic reconnect only applies to transient drops.
+
+    @Test
+    fun ioError_autoReconnectEnabled_reconnectsSilently() {
+        assertTrue(decide(DisconnectReason.IO_ERROR, autoReconnect = true) is DisconnectAction.AutoReconnect)
+    }
+
+    @Test
+    fun networkLost_autoReconnectEnabled_reconnectsSilently() {
+        assertTrue(decide(DisconnectReason.NETWORK_LOST, autoReconnect = true) is DisconnectAction.AutoReconnect)
+    }
+
+    @Test
+    fun ioError_autoReconnectDisabled_showsOverlay() {
+        assertTrue(decide(DisconnectReason.IO_ERROR) is DisconnectAction.ShowReconnectOverlay)
+    }
+
+    @Test
+    fun remoteEof_autoReconnectEnabled_doesNotReconnect() {
+        assertTrue(decide(DisconnectReason.REMOTE_EOF, autoReconnect = true) is DisconnectAction.ShowReconnectOverlay)
+    }
+
+    @Test
+    fun authFail_autoReconnectEnabled_doesNotLoop() {
+        assertTrue(decide(DisconnectReason.AUTH_FAIL, autoReconnect = true) is DisconnectAction.ShowReconnectOverlay)
+    }
+
+    @Test
+    fun ioError_quickDisconnectBeatsAutoReconnect() {
+        assertTrue(
+            decide(DisconnectReason.IO_ERROR, quickDisconnect = true, autoReconnect = true) is
+                DisconnectAction.CloseImmediately,
+        )
+    }
 
     // USER_REQUESTED always closes immediately regardless of flags
 

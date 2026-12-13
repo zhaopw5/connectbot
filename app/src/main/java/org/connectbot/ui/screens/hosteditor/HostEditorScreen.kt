@@ -765,7 +765,10 @@ private fun TotpSection(
     val normalized = remember(secret) { TotpGenerator.secretFromInput(secret) }
     val isValid = normalized.isEmpty() || TotpGenerator.isValidSecret(normalized)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(normalized) {
+    // Only tick while a real key is being previewed; an always-running timer would keep
+    // Compose from ever becoming idle (and burn battery on the editor screen).
+    LaunchedEffect(normalized, isValid) {
+        if (!isValid || normalized.isEmpty()) return@LaunchedEffect
         while (true) {
             now = System.currentTimeMillis()
             delay(1000)
