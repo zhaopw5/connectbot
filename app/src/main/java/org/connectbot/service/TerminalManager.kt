@@ -326,7 +326,11 @@ class TerminalManager :
 
         val lockingWifi = prefs.getBoolean(PreferenceConstants.WIFI_LOCK, true)
 
-        connectivityMonitor = ConnectivityMonitor(this, lockingWifi)
+        connectivityMonitor = ConnectivityMonitor(
+            this,
+            lockingWifi,
+            keepCpuAwake = prefs.getBoolean(PreferenceConstants.BACKGROUND_KEEPALIVE, true),
+        )
         connectivityMonitor.init()
     }
 
@@ -1002,6 +1006,8 @@ class TerminalManager :
         } else if (PreferenceConstants.WIFI_LOCK == key) {
             val lockingWifi = prefs.getBoolean(PreferenceConstants.WIFI_LOCK, true)
             connectivityMonitor.setWantWifiLock(lockingWifi)
+        } else if (PreferenceConstants.BACKGROUND_KEEPALIVE == key) {
+            connectivityMonitor.setWantWakeLock(prefs.getBoolean(PreferenceConstants.BACKGROUND_KEEPALIVE, true))
         } else if (PreferenceConstants.MEMKEYS == key) {
             updateSavingKeys()
         }

@@ -69,6 +69,9 @@ object PreferenceConstants {
     /** Reconnect in the background after an unexpected connection drop. */
     const val AUTO_RECONNECT: String = "autoReconnect"
 
+    /** Hold a partial wake lock while sessions are open so keepalive heartbeats keep flowing. */
+    const val BACKGROUND_KEEPALIVE: String = "backgroundKeepalive"
+
     const val WIFI_LOCK: String = "wifilock"
 
     const val BUMPY_ARROWS: String = "bumpyarrows"

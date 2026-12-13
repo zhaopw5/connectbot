@@ -8,6 +8,8 @@
 1. **防掉线**：SSH 层每 15 秒发送保活心跳；断线后自动重连，并且重连间隔按 2s → 4s → 8s …
    递增（上限 30 秒）。参考了本机 `Android APP SSHproxy`（SSH-D Proxy）的做法：
    JSch `setServerAliveInterval(15000)` + `setServerAliveCountMax(3)` + 智能重连。
+   另外会话期间持有 `PARTIAL_WAKE_LOCK`，锁屏后 CPU 不会休眠、心跳照常发送；设置页提供
+   「允许后台运行」入口，可把 ConnectBot 加入 Android 电池优化白名单。
 2. **双因子（TOTP）密钥只输一次**：在主机设置里粘贴一次 Base32 密钥（或 `otpauth://` 链接），
    之后登录遇到 `Verification code:` / `OTP` / `Passcode` 等提示时自动填写 6 位验证码，
    不需要每次手输。密钥用 Android Keystore 加密保存，与保存的密码同一套机制，不会进入
@@ -91,6 +93,9 @@ App 内查看：主机列表菜单 → 帮助（Help）→ 页面底部 “Versi
 5. 设置页（齿轮 → 连接相关）可开关：
    - **SSH 保活心跳**（默认开，15 秒一次）
    - **断线自动重连**（默认开，2/4/8…30 秒退避）
+   - **锁屏时保持连接**（默认开，会话期间持有 CPU 唤醒锁，更耗电但锁屏不掉线）
+   - **允许后台运行**：点一下把 ConnectBot 加进系统电池优化白名单（Android 的 Doze 会在
+     长时间锁屏后暂停后台网络，白名单是唯一彻底绕开它的办法）
 
 ## 语言开关
 

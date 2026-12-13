@@ -229,6 +229,8 @@ fun SettingsScreen(
         onKeepAliveChange = viewModel::updateKeepAlive,
         onSshKeepAliveChange = viewModel::updateSshKeepAlive,
         onAutoReconnectChange = viewModel::updateAutoReconnect,
+        onBackgroundKeepaliveChange = viewModel::updateBackgroundKeepalive,
+        onRequestIgnoreBatteryOptimizations = viewModel::requestIgnoreBatteryOptimizations,
         onZmodemChange = viewModel::updateZmodem,
         onAlwaysVisibleChange = viewModel::updateAlwaysVisible,
         onImeToggleKeyChange = viewModel::updateImeToggleKey,
@@ -282,6 +284,8 @@ fun SettingsScreenContent(
     onKeepAliveChange: (Boolean) -> Unit,
     onSshKeepAliveChange: (Boolean) -> Unit = {},
     onAutoReconnectChange: (Boolean) -> Unit = {},
+    onBackgroundKeepaliveChange: (Boolean) -> Unit = {},
+    onRequestIgnoreBatteryOptimizations: () -> Unit = {},
     onAlwaysVisibleChange: (Boolean) -> Unit,
     onImeToggleKeyChange: (Boolean) -> Unit,
     onImeShortcutInputModeChange: (ImeShortcutInputMode) -> Unit,
@@ -628,6 +632,24 @@ fun SettingsScreenContent(
                 checked = uiState.autoReconnect,
                 onCheckedChange = onAutoReconnectChange,
             )
+        }
+
+        row(R.string.pref_background_keepalive_title, R.string.pref_background_keepalive_summary) { label, description ->
+            SwitchPreference(
+                title = label,
+                summary = description,
+                checked = uiState.backgroundKeepalive,
+                onCheckedChange = onBackgroundKeepaliveChange,
+            )
+        }
+
+        row(R.string.pref_battery_optimization_title, R.string.pref_battery_optimization_summary) { label, description ->
+            ListItem(
+                supportingContent = { Text(description) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onRequestIgnoreBatteryOptimizations),
+            ) { Text(label) }
+            HorizontalDivider()
         }
 
         category(R.string.pref_keyboard_category)

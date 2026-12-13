@@ -26,6 +26,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiManager.WifiLock
 import android.os.Build
+import android.os.PowerManager
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,10 +38,26 @@ import java.util.concurrent.ConcurrentHashMap
 class ConnectivityMonitor(
     private val terminalManager: TerminalManager,
     private var lockingWifi: Boolean,
+    private var keepCpuAwake: Boolean = true,
 ) {
     private val connectivityManager: ConnectivityManager = terminalManager.getSystemService(
         Context.CONNECTIVITY_SERVICE,
     ) as ConnectivityManager
+
+    /**
+     * Partial wake lock held while a session is open. Without it the CPU suspends shortly
+     * after the screen turns off, the 15-second keepalive heartbeat stops firing, and NAT
+     * middleboxes (especially on mobile data) silently drop the idle TCP flow.
+     */
+    private val cpuWakeLock: PowerManager.WakeLock? = try {
+        val powerManager = terminalManager.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:cpu").apply {
+            setReferenceCounted(false)
+        }
+    } catch (e: Exception) {
+        Timber.w(e, "Could not create CPU wake lock")
+        null
+    }
 
     private val wifiLock: WifiLock? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         val wifiManager = terminalManager.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -169,6 +186,9 @@ class ConnectivityMonitor(
         if (wifiLock?.isHeld == true) {
             wifiLock.release()
         }
+        if (cpuWakeLock?.isHeld == true) {
+            cpuWakeLock.release()
+        }
     }
 
     /**
@@ -255,6 +275,7 @@ class ConnectivityMonitor(
         synchronized(lock) {
             networkRef += 1
             acquireWifiLockIfNecessaryLocked()
+            acquireWakeLockIfNecessaryLocked()
         }
     }
 
@@ -266,6 +287,7 @@ class ConnectivityMonitor(
         synchronized(lock) {
             networkRef -= 1
             releaseWifiLockIfNecessaryLocked()
+            releaseWakeLockIfNecessaryLocked()
         }
     }
 
@@ -286,6 +308,22 @@ class ConnectivityMonitor(
         }
     }
 
+    /**
+     * Set whether the CPU should stay awake while sessions are open.
+     *
+     * @param keepCpuAwake true to hold a partial wake lock during active sessions
+     */
+    fun setWantWakeLock(keepCpuAwake: Boolean) {
+        synchronized(lock) {
+            this.keepCpuAwake = keepCpuAwake
+            if (keepCpuAwake) {
+                acquireWakeLockIfNecessaryLocked()
+            } else {
+                releaseWakeLockIfNecessaryLocked()
+            }
+        }
+    }
+
     private fun acquireWifiLockIfNecessaryLocked() {
         if (lockingWifi && networkRef > 0 && wifiLock?.isHeld == false) {
             wifiLock.acquire()
@@ -297,6 +335,20 @@ class ConnectivityMonitor(
         if (networkRef == 0 && wifiLock?.isHeld == true) {
             wifiLock.release()
             Timber.d("WiFi lock released")
+        }
+    }
+
+    private fun acquireWakeLockIfNecessaryLocked() {
+        if (keepCpuAwake && networkRef > 0 && cpuWakeLock?.isHeld == false) {
+            cpuWakeLock.acquire()
+            Timber.d("CPU wake lock acquired (ref count: $networkRef)")
+        }
+    }
+
+    private fun releaseWakeLockIfNecessaryLocked() {
+        if (networkRef == 0 && cpuWakeLock?.isHeld == true) {
+            cpuWakeLock.release()
+            Timber.d("CPU wake lock released")
         }
     }
 
