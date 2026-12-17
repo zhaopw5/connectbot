@@ -12,8 +12,9 @@
 >   `phone → lxplus (password + 2FA) → target`.
 >
 > Everything else is unchanged from upstream (no keepalive, auto-reconnect, or wake-lock
-> modifications). See **[README_CUSTOM.md](README_CUSTOM.md)** for build, install, and usage
-> notes; see `git log ea4ca76..main` for the exact changes.
+> modifications). The app also writes persistent diagnostic logs for connection-drop
+> troubleshooting (Help → View Logs → Share diagnostic logs). See **[README_CUSTOM.md](README_CUSTOM.md)**
+> for build, install, and usage notes; see `git log ea4ca76..main` for the exact changes.
 
 [![Build Status](https://github.com/connectbot/connectbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/connectbot/connectbot/actions/workflows/ci.yml)
 

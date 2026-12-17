@@ -95,6 +95,29 @@ Or copy the APK from `dist\` to the phone and open it.
    itself must have its password and 2FA secret configured. The target host needs the phone's
    own public key — the jump host only forwards TCP, authentication is end-to-end.
 
+## Diagnostic logs
+
+To investigate connection drops, every build also writes persistent logs (added for
+troubleshooting; it does not change SSH behaviour):
+
+- Location: the app's private `files/logs/` directory.
+  - `app.log` — process start, foreground/background changes, screen on/off, Doze and
+    power-save state, service lifecycle, foreground-service notification state;
+  - `ssh.log` — connect start, authentication decisions, keyboard-interactive prompt
+    matching (never the secret or the code), read/write activity, a 15-second session
+    heartbeat, connection loss causes and disconnect decisions;
+  - `net.log` — network available/lost and capability changes.
+- Format: `yyyy-MM-dd HH:mm:ss.SSS [LEVEL] message`, UTF-8, rotated at 2 MB with one
+  `.log.1` backup.
+- In the app: host list menu → Help → **View Logs** → **Share diagnostic logs**. The dialog
+  also shows Android's retained process-exit reasons, which tell you whether the system
+  froze or killed the app.
+- With a debug build connected over USB: `adb shell run-as org.connectbot.debug cat files/logs/ssh.log`.
+
+A gap in the heartbeat lines while the app is in the background means the process was frozen
+or killed; continuous heartbeat lines while the connection drops point to the network,
+NAT idle timeout, or the server.
+
 ## Language switch
 
 ConnectBot already provides an in-app language picker (Settings → Language, backed by
