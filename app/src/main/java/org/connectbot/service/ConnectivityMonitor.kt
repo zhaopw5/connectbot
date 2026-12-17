@@ -26,6 +26,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiManager.WifiLock
 import android.os.Build
+import org.connectbot.logging.DiagnosticLogger
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 
@@ -75,11 +76,13 @@ class ConnectivityMonitor(
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             Timber.i("Network available: $network")
+            DiagnosticLogger.info("net", "network available: $network")
             updateNetworkInfo(network)
         }
 
         override fun onLost(network: Network) {
             Timber.i("Network lost: $network")
+            DiagnosticLogger.info("net", "network lost: $network")
             val lostInfo = allNetworks.remove(network)
             if (lostInfo != null) {
                 terminalManager.onConnectivityLost(network, lostInfo.ipAddresses)
@@ -96,11 +99,17 @@ class ConnectivityMonitor(
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             Timber.i("Link properties changed for network: $network")
+            DiagnosticLogger.info("net", "link properties changed: $network ips=${extractIpAddresses(linkProperties).size}")
             updateNetworkInfo(network, linkProperties)
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             Timber.i("Network capabilities changed: $network")
+            DiagnosticLogger.info(
+                "net",
+                "capabilities changed: $network validated=${networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)} " +
+                    "internet=${networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}",
+            )
             // Update network info to reflect capability changes
             updateNetworkInfo(network, networkCapabilities = networkCapabilities)
         }
@@ -109,6 +118,7 @@ class ConnectivityMonitor(
     private val defaultNetworkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             Timber.i("Default network available: $network")
+            DiagnosticLogger.info("net", "default network available: $network")
             defaultNetwork = network
             updateNetworkInfo(network)
         }
@@ -116,6 +126,10 @@ class ConnectivityMonitor(
         // VPNs can become validated after onAvailable. Keep the default network
         // current so reconnect requests do not wait forever on that initial state.
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            DiagnosticLogger.info(
+                "net",
+                "default capabilities changed: $network validated=${networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}",
+            )
             updateNetworkInfo(network, networkCapabilities = networkCapabilities)
         }
 
@@ -125,6 +139,7 @@ class ConnectivityMonitor(
 
         override fun onLost(network: Network) {
             Timber.i("Default network lost: $network")
+            DiagnosticLogger.info("net", "default network lost: $network")
             if (defaultNetwork == network) {
                 defaultNetwork = null
                 currentNetworkInfo = null

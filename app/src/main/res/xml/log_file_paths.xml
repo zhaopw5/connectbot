@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Diagnostic log files shared from the Help screen. -->
+<paths>
+    <files-path name="logs" path="logs/" />
+</paths>

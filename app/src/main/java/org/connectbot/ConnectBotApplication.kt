@@ -19,7 +19,9 @@ package org.connectbot
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
+import org.connectbot.logging.DiagnosticLogger
 import org.connectbot.logging.TimberInitializer
 import org.connectbot.util.SplitCompatLoader
 import javax.inject.Inject
@@ -38,5 +40,12 @@ class ConnectBotApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         timberInitializer.initialize()
+        DiagnosticLogger.init(this)
+        DiagnosticLogger.info(
+            "app",
+            "process start: version=${BuildConfig.VERSION_NAME} build=${BuildConfig.BUILD_TYPE} " +
+                "package=$packageName sdk=${Build.VERSION.SDK_INT} device=${Build.MANUFACTURER} ${Build.MODEL} " +
+                "logDir=${DiagnosticLogger.directory()?.absolutePath}",
+        )
     }
 }

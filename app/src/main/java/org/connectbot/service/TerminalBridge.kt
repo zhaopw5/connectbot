@@ -61,6 +61,7 @@ import org.connectbot.data.entity.PortForward
 import org.connectbot.data.entity.Profile
 import org.connectbot.data.keyboard.MacroAction
 import org.connectbot.di.CoroutineDispatchers
+import org.connectbot.logging.DiagnosticLogger
 import org.connectbot.service.automation.AutomationFailure
 import org.connectbot.service.automation.AutomationKeySupport
 import org.connectbot.service.automation.AutomationRunner
@@ -793,6 +794,7 @@ class TerminalBridge {
      * Spawn thread to open connection and start login process.
      */
     fun startConnection() {
+        DiagnosticLogger.info("ssh", "startConnection: host=${host.nickname} target=${host.hostname}:${host.port}")
         val newTransport = TransportFactory.getTransport(host.protocol)
         if (newTransport == null) {
             Timber.w("No transport found for ${host.protocol}")
@@ -1099,6 +1101,7 @@ class TerminalBridge {
         authenticationFailure = null
         disconnectReason = DisconnectReason.UNKNOWN
         sessionAttention.onReconnected()
+        DiagnosticLogger.info("ssh", "bridge connected: host=${host.nickname} uiVisible=${manager.isUiVisible}")
 
         // We no longer need our local output.
         localOutput.clear()
@@ -1209,14 +1212,18 @@ class TerminalBridge {
             endingTransport?.close()
         }
 
-        when (
-            DisconnectPolicy.decide(
-                reason,
-                host.quickDisconnect,
-                host.stayConnected,
-                sessionAttention.snapshot().unreadOutput,
-            )
-        ) {
+        val action = DisconnectPolicy.decide(
+            reason,
+            host.quickDisconnect,
+            host.stayConnected,
+            sessionAttention.snapshot().unreadOutput,
+        )
+        DiagnosticLogger.info(
+            "ssh",
+            "dispatchDisconnect: host=${host.nickname} reason=$reason action=${action::class.simpleName} " +
+                "uiVisible=${manager.isUiVisible} appForeground=${manager.isUiVisible}",
+        )
+        when (action) {
             is DisconnectAction.CloseImmediately -> {
                 sessionAttention.onOutputDiscarded()
                 awaitingClose = true

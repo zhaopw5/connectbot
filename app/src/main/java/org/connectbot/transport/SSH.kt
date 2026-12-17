@@ -29,12 +29,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,6 +52,7 @@ import org.connectbot.data.entity.PortForward
 import org.connectbot.data.entity.Pubkey
 import org.connectbot.di.CoroutineDispatchers
 import org.connectbot.fido2.ssh.Fido2SignatureProxy
+import org.connectbot.logging.DiagnosticLogger
 import org.connectbot.fido2.ssh.SkEcdsaVerify
 import org.connectbot.fido2.ssh.SkEd25519Verify
 import org.connectbot.piv.YubiKeyPiv
@@ -282,6 +285,15 @@ open class SSH : AbsTransport {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Diagnostic heartbeat job; proves whether the process and this transport are still running. */
+    private var heartbeatJob: Job? = null
+
+    @Volatile
+    private var lastReadAtMs: Long = 0L
+
+    @Volatile
+    private var lastWriteAtMs: Long = 0L
+
     constructor() : super()
 
     constructor(host: Host?, bridge: TerminalBridge?, manager: TerminalManager?) : super(host, bridge, manager)
@@ -459,6 +471,11 @@ open class SSH : AbsTransport {
     internal open suspend fun authenticate(): AuthResult? {
         lastAuthUsedKeyboardInteractive = credentialMethods.contains("keyboard-interactive")
         credentialMethods.clear()
+        DiagnosticLogger.info(
+            "ssh",
+            "authenticate: round=${authenticationAttempt + 1} host=${host?.nickname} " +
+                "previousMethods=$lastAuthUsedKeyboardInteractive",
+        )
         // A one-time password the server just rejected must not be resent inside the same
         // 30-second window: it would only burn another failed attempt. Only wait when the
         // previous round actually used a code, so other auth failures retry immediately.
@@ -594,13 +611,21 @@ open class SSH : AbsTransport {
                         }
                         var totpCode: String? = null
                         val secret = totpSecretFor(currentHost)
+                        DiagnosticLogger.info(
+                            "ssh",
+                            "keyboard-interactive: prompts=[${prompts.joinToString { "'${it.text}' echo=${it.echo}" }}] " +
+                                "instruction='$instruction' totpSecretStored=${secret != null} " +
+                                "matchedTotpPrompt=${prompts.any(isOneTimePrompt)}",
+                        )
                         if (secret != null && prompts.any(isOneTimePrompt)) {
                             TotpGenerator.waitForFreshWindow()
                             totpCode = TotpGenerator.currentCode(secret)
                             if (totpCode != null) {
                                 bridge?.outputLine(manager?.res?.getString(R.string.terminal_auth_totp))
+                                DiagnosticLogger.info("ssh", "keyboard-interactive: TOTP code generated and injected (value not logged)")
                             } else {
                                 Timber.w("Stored TOTP secret for %s could not produce a code", currentHost.id)
+                                DiagnosticLogger.warn("ssh", "keyboard-interactive: stored TOTP secret produced no code")
                             }
                         }
 
@@ -1298,14 +1323,23 @@ open class SSH : AbsTransport {
         lastAuthUsedKeyboardInteractive = false
         jumpFailureReason = DisconnectReason.IO_ERROR
         val currentHost = host ?: return
+        DiagnosticLogger.info(
+            "ssh",
+            "connect start: hostId=${currentHost.id} nickname=${currentHost.nickname} " +
+                "target=${currentHost.username}@${currentHost.hostname}:${currentHost.port} protocol=${currentHost.protocol}",
+        )
 
         val globalCrypto = manager?.prefs?.readGlobalCryptoPolicy() ?: HostCryptoConfig()
         val jumpHosts = try {
             resolveJumpHostChain(currentHost) { manager?.hostRepository?.findHostByIdBlocking(it) }
         } catch (e: JumpHostChainException) {
             bridge?.outputLine(manager?.res?.getString(e.messageResId))
+            DiagnosticLogger.error("ssh", "jump host chain resolution failed", e)
             onDisconnect()
             return
+        }
+        if (jumpHosts.isNotEmpty()) {
+            DiagnosticLogger.info("ssh", "jump host chain: ${jumpHosts.joinToString(" -> ") { "${it.username}@${it.hostname}:${it.port}" }}")
         }
         var transportFactory: TransportFactory? = null
         for (index in jumpHosts.indices.reversed()) {
@@ -1348,10 +1382,15 @@ open class SSH : AbsTransport {
                     destinationVerifier = verifier
                     lastConnectionInfo = client?.connectionInfo
                     localIpAddress = directTransport?.localAddress ?: localIpAddress
+                    DiagnosticLogger.info(
+                        "ssh",
+                        "transport connected: target=${currentHost.username}@${currentHost.hostname}:${currentHost.port} localIp=$localIpAddress",
+                    )
                 }
 
                 else -> {
                     bridge?.outputLine(describeConnectResult(connectResult))
+                    DiagnosticLogger.warn("ssh", "transport connect did not succeed: ${describeConnectResult(connectResult)}")
                     close()
                     onDisconnect()
                     return
@@ -1359,6 +1398,7 @@ open class SSH : AbsTransport {
             }
         } catch (e: Exception) {
             Timber.e(e, "Problem in SSH connection thread during connect")
+            DiagnosticLogger.error("ssh", "transport connect failed", e)
 
             var t: Throwable? = e
             while (t != null) {
@@ -1377,6 +1417,9 @@ open class SSH : AbsTransport {
             return
         }
         connected = true
+        lastReadAtMs = System.currentTimeMillis()
+        lastWriteAtMs = lastReadAtMs
+        startDiagnosticHeartbeat()
 
         this.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client?.disconnectedFlow?.collect { reason ->
@@ -1387,12 +1430,40 @@ open class SSH : AbsTransport {
         authenticateConnection()
     }
 
+    /**
+     * Logs a session heartbeat every 15 seconds. A gap in these lines while the app is in the
+     * background means the process was frozen or killed; continuous lines while the socket
+     * dies point at the network or the server instead.
+     */
+    private fun startDiagnosticHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = scope.launch {
+            while (isActive && connected) {
+                delay(15_000)
+                if (!connected) break
+                val now = System.currentTimeMillis()
+                DiagnosticLogger.info(
+                    "ssh",
+                    "heartbeat: connected=$connected authenticated=$authenticated sessionOpen=$sessionOpen " +
+                        "uiVisible=${manager?.isUiVisible} sinceReadMs=${now - lastReadAtMs} " +
+                        "sinceWriteMs=${now - lastWriteAtMs}",
+                )
+            }
+        }
+    }
+
     internal suspend fun authenticateConnection() {
         try {
             repeat(AUTH_TRIES) { attempt ->
                 if (!connected) return
                 val authenticatingClient = client
                 val result = authenticate()
+                DiagnosticLogger.info(
+                    "ssh",
+                    "auth result: ${result?.let { it::class.simpleName } ?: "null"} " +
+                        "attemptedMethods=${credentialMethods.joinToString(",")} " +
+                        "allowedMethods=${(result as? AuthResult.Failure)?.allowedMethods?.joinToString(",").orEmpty()}",
+                )
                 authenticatingClient?.let { sshClient -> host?.let { capturePolicyWarnings(sshClient, it) } }
                 currentCoroutineContext().ensureActive()
                 when (result) {
@@ -1470,6 +1541,9 @@ open class SSH : AbsTransport {
         locallyClosed = true
         connected = false
         sessionOpen = false
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        DiagnosticLogger.info("ssh", "close: local close requested (bridge=${host?.nickname})")
         outputDrained?.complete(Unit)
         localIpAddress = null
 
@@ -1512,6 +1586,10 @@ open class SSH : AbsTransport {
     }
 
     protected open fun onDisconnect(reason: DisconnectReason = DisconnectReason.IO_ERROR) {
+        DiagnosticLogger.info(
+            "ssh",
+            "onDisconnect: reason=$reason host=${host?.nickname} uiVisible=${manager?.isUiVisible}",
+        )
         bridge?.dispatchDisconnect(reason)
     }
 
@@ -1520,9 +1598,16 @@ open class SSH : AbsTransport {
         if (locallyClosed) return
         if (bridge?.isInGracePeriod() == true) {
             Timber.d("SSH connection lost during grace period (expected due to network loss)")
+            DiagnosticLogger.info("ssh", "connection lost during network grace period (cause=${cause?.toString()})")
             return
         }
         Timber.d(cause, "SSH connection lost outside grace period - disconnecting")
+        DiagnosticLogger.warn(
+            "ssh",
+            "connection lost: cause=${cause?.let { "${it::class.simpleName}: ${it.message}" } ?: "null"} " +
+                "uiVisible=${manager?.isUiVisible} sessionOpen=$sessionOpen",
+            cause,
+        )
         connectionLossCause = cause
         outputDrained?.let {
             // The relay owns EOF/error classification once it owns the output.
@@ -1630,6 +1715,12 @@ open class SSH : AbsTransport {
             onOutputComplete()
             throw IOException("Remote end closed connection")
         }
+        val now = System.currentTimeMillis()
+        val silentMs = now - lastReadAtMs
+        if (silentMs > 5_000L) {
+            DiagnosticLogger.info("ssh", "input arrived after ${silentMs}ms of silence (${data.size} bytes)")
+        }
+        lastReadAtMs = now
         if (data.size <= length) {
             data.copyInto(buffer, offset)
             return data.size
@@ -1642,7 +1733,13 @@ open class SSH : AbsTransport {
 
     @Throws(IOException::class)
     override suspend fun write(buffer: ByteArray) {
-        session?.write(buffer)
+        try {
+            session?.write(buffer)
+            lastWriteAtMs = System.currentTimeMillis()
+        } catch (e: Exception) {
+            DiagnosticLogger.warn("ssh", "write failed (${buffer.size} bytes): ${e.javaClass.simpleName}: ${e.message}", e)
+            throw e
+        }
     }
 
     override fun getOptions(): Map<String, String> = mapOf("compression" to compressionEnabled.toString())

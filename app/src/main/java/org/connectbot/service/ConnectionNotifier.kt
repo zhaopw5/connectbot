@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import org.connectbot.R
 import org.connectbot.data.entity.Host
 import org.connectbot.di.CoroutineDispatchers
+import org.connectbot.logging.DiagnosticLogger
 import org.connectbot.ui.MainActivity
 import timber.log.Timber
 import java.util.Date
@@ -349,15 +350,30 @@ class ConnectionNotifier @Inject constructor(dispatchers: CoroutineDispatchers) 
         replaceSessions(context, current)
         foreground = true
         val notification = summary(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            context.startForeground(ONLINE_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
-        } else {
-            context.startForeground(ONLINE_NOTIFICATION, notification)
+        val notificationsEnabled = try {
+            androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        } catch (_: Exception) {
+            null
+        }
+        DiagnosticLogger.info(
+            "app",
+            "startForeground sessions=${current.size} notificationsEnabled=$notificationsEnabled",
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                context.startForeground(ONLINE_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+            } else {
+                context.startForeground(ONLINE_NOTIFICATION, notification)
+            }
+        } catch (e: Exception) {
+            DiagnosticLogger.error("app", "startForeground failed", e)
+            throw e
         }
     }
 
     fun hideRunningNotification(context: Service) = enqueue(context) {
         foreground = false
+        DiagnosticLogger.info("app", "stopForeground")
         context.stopForeground(Service.STOP_FOREGROUND_REMOVE)
         refresh(context)
     }

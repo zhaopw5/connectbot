@@ -1489,6 +1489,14 @@
 	<string name="logs_bug_report_info">To report a bug, copy these logs and open a new issue at https://connectbot.org/bug</string>
 	<!-- Message shown when no logs are available -->
 	<string name="no_logs_available">No logs available</string>
+	<!-- Heading shown before the persisted diagnostic log files in the log viewer -->
+	<string name="logs_persistent_header">Diagnostic log files (persisted across restarts)</string>
+	<!-- Button text to share the persisted diagnostic log files -->
+	<string name="share_logs">Share diagnostic logs</string>
+	<!-- Title of the Android share sheet used for diagnostic logs -->
+	<string name="logs_share_title">Share logs</string>
+	<!-- Subject line when diagnostic logs are shared -->
+	<string name="logs_share_subject">ConnectBot diagnostic logs</string>
 	<!-- Heading in View Logs for up to ten retained process exit records, newest first. -->
 	<string name="logs_exit_history">Recent process exits</string>
 	<!-- Message in View Logs when Android retains no process exit records. -->

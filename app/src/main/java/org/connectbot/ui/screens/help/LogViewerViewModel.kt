@@ -20,8 +20,10 @@ package org.connectbot.ui.screens.help
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withContext
 import org.connectbot.R
 import org.connectbot.data.LogRepository
 import org.connectbot.di.CoroutineDispatchers
+import org.connectbot.logging.DiagnosticLogger
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,8 +64,41 @@ class LogViewerViewModel @Inject constructor(
 
     suspend fun loadLogs() = withContext(dispatchers.io) {
         val logs = logRepository.getLogs()
+        val persistentLogs = DiagnosticLogger.readAll(context)
         val exits = loadExitHistory()
-        _uiState.value = LogViewerUiState(logs = listOf(logs, exits).filter { it.isNotBlank() }.joinToString("\n\n"))
+        _uiState.value = LogViewerUiState(
+            logs = listOf(
+                logs,
+                if (persistentLogs.isNotBlank()) "${context.getString(R.string.logs_persistent_header)}\n$persistentLogs" else "",
+                exits,
+            ).filter { it.isNotBlank() }.joinToString("\n\n"),
+        )
+    }
+
+    /** Opens the Android share sheet with every persisted diagnostic log file attached. */
+    fun shareLogs() {
+        val files = DiagnosticLogger.logFiles(context)
+        if (files.isEmpty()) return
+        val uris = ArrayList<Uri>()
+        for (file in files) {
+            try {
+                uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            } catch (_: Exception) {
+            }
+        }
+        if (uris.isEmpty()) return
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "text/plain"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.logs_share_subject))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, context.getString(R.string.logs_share_title))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+        }
     }
 
     private fun loadExitHistory(): String {

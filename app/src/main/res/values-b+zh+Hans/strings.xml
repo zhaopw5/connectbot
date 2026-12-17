@@ -479,6 +479,10 @@
   <string name="logs_copied">日志已复制到剪贴板</string>
   <string name="logs_bug_report_info">如需报告错误，请复制这些日志，然后在 https://connectbot.org/bug 上提交新的问题</string>
   <string name="no_logs_available">没有可用的日志</string>
+  <string name="logs_persistent_header">持久化诊断日志（重启后仍保留）</string>
+  <string name="share_logs">分享诊断日志</string>
+  <string name="logs_share_title">分享日志</string>
+  <string name="logs_share_subject">ConnectBot 诊断日志</string>
   <string name="help_section_about">关于</string>
   <string name="title_contact">联系方式和技术支持</string>
   <string name="help_section_contact">联系方式和技术支持</string>

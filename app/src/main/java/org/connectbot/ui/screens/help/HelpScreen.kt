@@ -346,6 +346,12 @@ private fun LogViewerDialog(
                         Text(stringResource(R.string.save_tombstone))
                     }
                 }
+                TextButton(
+                    onClick = { viewModel.shareLogs() },
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(stringResource(R.string.share_logs))
+                }
             }
         },
         confirmButton = {

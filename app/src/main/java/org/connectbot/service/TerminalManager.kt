@@ -17,8 +17,12 @@
 
 package org.connectbot.service
 
+import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.res.Configuration
@@ -30,12 +34,14 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import androidx.annotation.MainThread
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -63,6 +69,7 @@ import org.connectbot.data.entity.Host
 import org.connectbot.data.entity.Pubkey
 import org.connectbot.di.CoroutineDispatchers
 import org.connectbot.fido2.Fido2Manager
+import org.connectbot.logging.DiagnosticLogger
 import org.connectbot.sshlib.SshSigning
 import org.connectbot.transport.TransportFactory
 import org.connectbot.util.CryptoProviderState
@@ -242,10 +249,64 @@ class TerminalManager :
     private val uiVisibilityObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
             isUiVisible = true
+            logEnvironment("app foreground")
         }
 
         override fun onStop(owner: LifecycleOwner) {
             isUiVisible = false
+            logEnvironment("app background")
+        }
+    }
+
+    /** Screen/Doze/power-save transitions are the main suspects for background disconnects. */
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> logEnvironment("screen on")
+                Intent.ACTION_SCREEN_OFF -> logEnvironment("screen off")
+                Intent.ACTION_USER_PRESENT -> logEnvironment("user present")
+            }
+        }
+    }
+
+    private val powerStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> logEnvironment("doze state changed")
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> logEnvironment("power save changed")
+            }
+        }
+    }
+
+    /**
+     * Records the factors that decide whether Android keeps the SSH socket alive while the
+     * app is not on screen. Never includes credentials or one-time codes.
+     */
+    private fun logEnvironment(event: String) {
+        try {
+            val power = getSystemService(PowerManager::class.java)
+            val notifications = getSystemService(NotificationManager::class.java)
+            val ignoringBatteryOptimizations = try {
+                power?.isIgnoringBatteryOptimizations(packageName)
+            } catch (_: Exception) {
+                null
+            }
+            val networkConnected = if (::connectivityMonitor.isInitialized) {
+                connectivityMonitor.getCurrentNetworkInfo()?.isConnected
+            } else {
+                null
+            }
+            DiagnosticLogger.info(
+                "app",
+                "$event: uiVisible=$isUiVisible bridges=${bridgesFlow.value.size} " +
+                    "interactive=${power?.isInteractive} doze=${power?.isDeviceIdleMode} " +
+                    "powerSave=${power?.isPowerSaveMode} " +
+                    "ignoringBatteryOptimizations=$ignoringBatteryOptimizations " +
+                    "notificationsEnabled=${notifications?.areNotificationsEnabled()} " +
+                    "networkConnected=$networkConnected",
+            )
+        } catch (_: Exception) {
+            // Diagnostic logging must never interfere with the service.
         }
     }
 
@@ -263,6 +324,23 @@ class TerminalManager :
 
         prefs.registerOnSharedPreferenceChangeListener(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(uiVisibilityObserver)
+
+        try {
+            val screenFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            ContextCompat.registerReceiver(this, screenStateReceiver, screenFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            val powerFilter = IntentFilter().apply {
+                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            }
+            ContextCompat.registerReceiver(this, powerStateReceiver, powerFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        } catch (_: Exception) {
+            // Without these broadcasts diagnostics still work, just with less context.
+        }
+        DiagnosticLogger.info("app", "service created")
 
         res = resources
 
@@ -332,6 +410,13 @@ class TerminalManager :
 
     override fun onDestroy() {
         Timber.i("Destroying service")
+        DiagnosticLogger.info("app", "service destroyed (bridges=${bridgesFlow.value.size})")
+
+        try {
+            unregisterReceiver(screenStateReceiver)
+            unregisterReceiver(powerStateReceiver)
+        } catch (_: Exception) {
+        }
 
         ProcessLifecycleOwner.get().lifecycle.removeObserver(uiVisibilityObserver)
 
@@ -797,6 +882,7 @@ class TerminalManager :
 
     override fun onBind(intent: Intent): IBinder {
         Timber.i("Someone bound to TerminalManager with %s bridges active", bridgesFlow.value.size)
+        DiagnosticLogger.info("app", "service bound (bridges=${bridgesFlow.value.size})")
         keepServiceAlive()
         setResizeAllowed(true)
         return binder
@@ -821,7 +907,13 @@ class TerminalManager :
          * We want this service to continue running until it is explicitly
          * stopped, so return sticky.
          */
+        DiagnosticLogger.info("app", "service onStartCommand flags=$flags startId=$startId bridges=${bridgesFlow.value.size}")
         return START_STICKY
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        DiagnosticLogger.info("app", "onTrimMemory level=$level bridges=${bridgesFlow.value.size}")
     }
 
     override fun onRebind(intent: Intent) {
@@ -839,6 +931,7 @@ class TerminalManager :
             "Someone unbound from TerminalManager with %d bridges active",
             bridgesFlow.value.size,
         )
+        DiagnosticLogger.info("app", "service unbound (bridges=${bridgesFlow.value.size})")
 
         setResizeAllowed(true)
 
